@@ -5,6 +5,21 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pc = v => v == null ? '—' : Number(v).toFixed(3) + '%';
 let S = null, H = null, sel = null, busy = false;
+// Polling may replace a focused control. Keep its identity and restore focus.
+const rendered = new WeakMap();
+function setHTML(el, markup) {
+  if (rendered.get(el) === markup) return;
+  const active = document.activeElement;
+  const keys = ['data-act', 'data-v', 'data-id', 'data-monitor-id'];
+  const identity = el.contains(active) ? keys.filter(k => active.hasAttribute(k)).map(k => [k, active.getAttribute(k)]) : [];
+  el.innerHTML = markup;
+  rendered.set(el, markup);
+  if (identity.length) {
+    const replacement = [...el.querySelectorAll('[data-act], [data-id], [data-monitor-id]')]
+      .find(node => identity.every(([key, value]) => node.getAttribute(key) === value));
+    if (replacement && !replacement.disabled) replacement.focus({preventScroll: true});
+  }
+}
 const hm = m => { const x = (((S ? S.start_minute : 1200) + Math.floor(m)) % 1440 + 1440) % 1440;
   return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
 
@@ -34,21 +49,21 @@ function renderPhone() {
     ride:`Driver arriving ${g.ride_eta > S.t ? 'in ' + (g.ride_eta - S.t) + ' min' : 'now'}. Your car stays in custody; collect it tomorrow from 07:00 with a sober reading.`,
     driver:'Your nominated driver must pass the kiosk breath test to collect the keys.',
     overnight:'Car parked overnight. Collect from 07:00 with a sober reading.'}[g.status];
-  $('phone').innerHTML = `<div class="row small mut"><span>${esc(S.venue)}</span><span>${hm(S.t)}</span></div>
+  setHTML($('phone'), `<div class="row small mut"><span>${esc(S.venue)}</span><span>${hm(S.t)}</span></div>
   <div><div class="small mut">Hi ${esc(g.name.split(' ')[0])}</div><h3 style="font-size:20px">${esc(g.plate)}</h3></div>
   <div class="car ${c}"><div class="small" style="font-weight:600">${esc(g.access_label)}${g.slot ? ' · slot ' + esc(g.slot) : ''}</div><div class="big">${t}</div><div class="small">${esc(sub)}</div></div>
   <div class="card"><div class="row"><b>Bracelet</b><span class="small ${k.returned ? 'mut' : g.skin_contact ? 'ok' : 'bad'}">${k.returned ? 'Returned' : g.skin_contact ? 'Skin contact OK' : 'No skin contact'}</span></div>
     ${k.returned ? '' : `<div class="gauge"><i style="left:calc(${pos}% - 2px)"></i></div><div class="row small"><span class="${bc}">${bn}</span><span class="mut">Updates every minute</span></div>`}</div>
   <div class="card small"><div class="row"><span class="mut">Checked in</span><span>${hm(g.check_in)}</span></div><div class="row"><span class="mut">Drinks served (venue POS)</span><span>${g.drinks_served}</span></div></div>
   ${stuck ? `<div class="acts"><b class="small mut">Get home safely</b>
-   <button class="btn on" data-act="alt" data-v="ride">Book a ride home</button><button class="btn" data-act="alt" data-v="driver">Hand keys to a designated driver</button><button class="btn" data-act="alt" data-v="overnight">Park overnight</button></div>` : ''}`;
+   <button class="btn on" data-act="alt" data-v="ride">Book a ride home</button><button class="btn" data-act="alt" data-v="driver">Hand keys to a designated driver</button><button class="btn" data-act="alt" data-v="overnight">Park overnight</button></div>` : ''}`);
 }
 
 function renderSim() {
   const g = guest(), live = !g.kiosk.returned && g.status !== 'released', on = g.skin_contact && !g.kiosk.returned;
-  $('simbar').innerHTML = `<span class="small mut" style="width:100%">Simulate for ${esc(g.name)}</span>` +
+  setHTML($('simbar'), `<span class="small mut" style="width:100%">Simulate for ${esc(g.name)}</span>` +
     Object.entries(S.drinks).map(([k, d]) => `<button class="btn" data-act="drink" data-v="${k}" ${live ? '' : 'disabled'}>+ ${esc(d.label)}</button>`).join('') +
-    `<button class="btn hot" data-act="tamper" data-v="remove" ${on ? '' : 'disabled'}>Remove bracelet</button><button class="btn hot" data-act="tamper" data-v="break" ${on ? '' : 'disabled'}>Break clasp</button>`;
+    `<button class="btn hot" data-act="tamper" data-v="remove" ${on ? '' : 'disabled'}>Remove bracelet</button><button class="btn hot" data-act="tamper" data-v="break" ${on ? '' : 'disabled'}>Break clasp</button>`);
 }
 
 function renderKiosk() {
@@ -65,18 +80,18 @@ function renderKiosk() {
     ${done ? `<b class="ok">${esc(g.release_msg)}</b><span class="small mut">${g.released_to_driver ? 'Released to designated driver' : 'Released to guest'} at ${hm(g.released_at)}</span>` :
     g.status === 'driver' ? `<span class="small mut">Designated driver must blow under the limit.</span><button class="btn on" data-act="drvtest">Driver breath test</button>` :
     `<span class="small mut">${['ride','overnight'].includes(g.status) ? 'Held in custody until tomorrow.' : 'Unlocks automatically after steps 1 and 2 pass.'}</span>`}</div>`;
-  $('kiosk').innerHTML = s1 + s2 + s3;
+  setHTML($('kiosk'), s1 + s2 + s3);
 }
 
 function renderConsole() {
   const k = S.kpis;
-  $('kpis').innerHTML = [['Active sessions',k.active,''],['Cars locked',k.locked,'bad'],['Tamper alerts',k.tamper,'bad'],['Safe rides home',k.safe_rides,'ok'],['Released sober',k.released,'ok']]
-    .map(([l, v, cl]) => `<div class="kpi"><div class="small mut">${l}</div><div class="v ${v ? cl : ''}">${v}</div></div>`).join('');
-  $('rows').innerHTML = S.guests.map(g => { const [, bc] = band(g.reading), [, cc, lab] = ST[g.status];
+  setHTML($('kpis'), [['Active sessions',k.active,''],['Cars locked',k.locked,'bad'],['Tamper alerts',k.tamper,'bad'],['Safe rides home',k.safe_rides,'ok'],['Released sober',k.released,'ok']]
+    .map(([l, v, cl]) => `<div class="kpi"><div class="small mut">${l}</div><div class="v ${v ? cl : ''}">${v}</div></div>`).join(''));
+  setHTML($('rows'), S.guests.map(g => { const [, bc] = band(g.reading), [, cc, lab] = ST[g.status];
     const tr = g.kiosk.returned || g.reading == null ? '—' : g.slope > .0002 ? '↑ rising' : g.slope < -.0002 ? '↓ falling' : '→ steady';
-    return `<tr class="${g.id === sel ? 'sel' : ''}" data-id="${g.id}" tabindex="0"><td data-l="Guest"><b>${esc(g.name)}</b></td><td data-l="Car">${esc(g.plate)}</td><td data-l="Access">${esc(g.access_label)}${g.slot ? ' ' + esc(g.slot) : ''}</td>
-    <td class="num ${g.kiosk.returned ? 'mut' : bc}" data-l="Bracelet">${g.kiosk.returned ? 'returned' : pc(g.reading)}</td><td data-l="Trend" class="mut">${tr}</td><td data-l="Status"><span class="chip ${cc}">${lab}</span></td></tr>`; }).join('');
-  $('log').innerHTML = S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join('');
+    return `<tr class="${g.id === sel ? 'sel' : ''}" data-id="${g.id}" tabindex="0" aria-current="${g.id === sel}" aria-label="View ${esc(g.name)}${g.id === sel ? ' (selected)' : ''}"><td data-l="Guest"><b>${esc(g.name)}</b></td><td data-l="Car">${esc(g.plate)}</td><td data-l="Access">${esc(g.access_label)}${g.slot ? ' ' + esc(g.slot) : ''}</td>
+    <td class="num ${g.kiosk.returned ? 'mut' : bc}" data-l="Bracelet">${g.kiosk.returned ? 'returned' : pc(g.reading)}</td><td data-l="Trend" class="mut">${tr}</td><td data-l="Status"><span class="chip ${cc}">${lab}</span></td></tr>`; }).join(''));
+  setHTML($('log'), S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join(''));
 }
 
 function renderMonitoring() {
@@ -87,7 +102,7 @@ function renderMonitoring() {
     `${g.name} ${g.plate}`.toLowerCase().includes(query));
   $('monitorCount').textContent = `${patrons.length} of ${S.guests.length} patrons`;
   $('monitorUpdated').textContent = `Simulation time ${hm(S.t)}`;
-  $('monitorRows').innerHTML = patrons.map(g => {
+  setHTML($('monitorRows'), patrons.map(g => {
     const [, color, label] = ST[g.status];
     const activity = g.status === 'released' ? (g.released_to_driver ? 'Vehicle released to designated driver' : 'Vehicle released after breath test') :
       g.status === 'ride' ? 'Ride home arranged; vehicle held overnight' :
@@ -98,12 +113,12 @@ function renderMonitoring() {
       g.status === 'locked' ? (g.why || 'Vehicle release blocked') : 'Bracelet monitoring active; vehicle in custody';
     const contact = g.kiosk.returned ? 'Returned' : !g.skin_contact ? 'No skin contact' : pc(g.reading);
     const trend = g.kiosk.returned || g.reading == null ? '' : g.slope > .0002 ? 'Rising' : g.slope < -.0002 ? 'Falling' : 'Steady';
-    return `<tr><td><b>${esc(g.name)}</b><div class="small mut">${esc(g.plate)} · checked in ${hm(g.check_in)}</div></td>
-      <td>${esc(contact)}<div class="small mut">${trend}</div></td><td>${g.drinks_served}</td>
-      <td><span class="chip ${color}">${label}</span></td><td class="activity">${esc(activity)}</td>
-      <td><button class="btn" data-monitor-id="${g.id}" aria-label="View ${esc(g.name)} in Operations">View patron</button></td></tr>`;
-  }).join('') || '<tr><td colspan="6" class="mut">No patrons match your search.</td></tr>';
-  $('monitorLog').innerHTML = S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join('') || '<li>No recorded activity yet.</li>';
+    return `<tr><td data-l="Patron / vehicle"><b>${esc(g.name)}</b><div class="small mut">${esc(g.plate)} · checked in ${hm(g.check_in)}</div></td>
+      <td data-l="Bracelet">${esc(contact)}<div class="small mut">${trend}</div></td><td data-l="Drinks served">${g.drinks_served}</td>
+      <td data-l="Status"><span class="chip ${color}">${label}</span></td><td class="activity" data-l="Activity">${esc(activity)}</td>
+      <td data-l="Details"><button class="btn" data-monitor-id="${g.id}" aria-label="View ${esc(g.name)} in Operations">View patron</button></td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="mut">No patrons match your search.</td></tr>');
+  setHTML($('monitorLog'), S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join('') || '<li>No recorded activity yet.</li>');
 }
 
 const ch = $('chart');
@@ -112,20 +127,20 @@ function drawChart() {
   $('chTitle').textContent = `${g.name}: bracelet vs. true BAC`;
   $('chNow').textContent = g.true_bac != null ? `True ${pc(g.true_bac)} · bracelet ${pc(g.reading)}` : '';
   const pts = H.points, L = lim(), x0 = H.check_in, x1 = Math.max(H.t, x0 + 120), ym = Math.max(L * 1.5, ...pts.map(p => p[1])) * 1.1;
-  const p = {l:52, r:12, t:10, b:28}, X = t => p.l + (t - x0) / (x1 - x0) * (W - p.l - p.r), Y = v => Ht - p.b - v / ym * (Ht - p.t - p.b);
+  const p = {l:52, r:24, t:10, b:28}, X = t => p.l + (t - x0) / (x1 - x0) * (W - p.l - p.r), Y = v => Ht - p.b - v / ym * (Ht - p.t - p.b);
   const path = i => { let d = '', pen = false; for (const q of pts) { if (q[i] == null) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(q[0]).toFixed(1) + ',' + Y(q[i]).toFixed(1); pen = true; } return d; };
   const step = W < 520 ? 60 : 30; let ax = '';
-  for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step) ax += `<line x1="${X(t)}" x2="${X(t)}" y1="${p.t}" y2="${Ht - p.b}" stroke="#2a3f44"/><text x="${X(t)}" y="${Ht - 8}" fill="#9bb0ad" font-size="12" text-anchor="middle">${hm(t)}</text>`;
-  for (let v = 0; v <= ym; v += .04) ax += `<text x="${p.l - 8}" y="${Y(v) + 4}" fill="#9bb0ad" font-size="12" text-anchor="end">${v.toFixed(2)}%</text>`;
-  ch.innerHTML = `${ax}<line x1="${p.l}" x2="${W - p.r}" y1="${Y(L)}" y2="${Y(L)}" stroke="#ff5a47" stroke-width="2"/>
-   <text x="${W - p.r - 4}" y="${Y(L) - 6}" fill="#ff5a47" font-size="12" text-anchor="end">limit ${L}%</text>
-   <path d="${path(1)}" fill="none" stroke="#eef4f2" stroke-width="2" stroke-dasharray="5 4"/>
-   <path d="${path(2)}" fill="none" stroke="#46d1b0" stroke-width="3" stroke-linejoin="round"/>
-   <line x1="${X(H.t)}" x2="${X(H.t)}" y1="${p.t}" y2="${Ht - p.b}" stroke="#eef4f2" stroke-opacity=".35"/>`;
+  for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step) ax += `<line x1="${X(t)}" x2="${X(t)}" y1="${p.t}" y2="${Ht - p.b}" stroke="var(--line)"/><text x="${X(t)}" y="${Ht - 8}" fill="var(--mut)" font-size="12" text-anchor="middle">${hm(t)}</text>`;
+  for (let v = 0; v <= ym; v += .04) ax += `<text x="${p.l - 8}" y="${Y(v) + 4}" fill="var(--mut)" font-size="12" text-anchor="end">${v.toFixed(2)}%</text>`;
+  ch.innerHTML = `${ax}<line x1="${p.l}" x2="${W - p.r}" y1="${Y(L)}" y2="${Y(L)}" stroke="var(--coral)" stroke-width="2"/>
+   <text x="${W - p.r - 4}" y="${Y(L) - 6}" fill="var(--coral)" font-size="12" text-anchor="end">limit ${L}%</text>
+   <path d="${path(1)}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4"/>
+   <path d="${path(2)}" fill="none" stroke="var(--teal)" stroke-width="3" stroke-linejoin="round"/>
+   <line x1="${X(H.t)}" x2="${X(H.t)}" y1="${p.t}" y2="${Ht - p.b}" stroke="var(--ink)" stroke-opacity=".35"/>`;
 }
 const ro = new ResizeObserver(drawChart); ro.observe(ch);
 
-function renderSpeeds() { $('speeds').innerHTML = [[0,'Pause'],[10,'10×'],[60,'60×'],[300,'300×']].map(([v, l]) => `<button class="btn ${S.speed === v ? 'on' : ''}" data-act="speed" data-v="${v}">${l}</button>`).join(''); }
+function renderSpeeds() { setHTML($('speeds'), [[0,'Pause'],[10,'10×'],[60,'60×'],[300,'300×']].map(([v, l]) => `<button class="btn ${S.speed === v ? 'on' : ''}" data-act="speed" data-v="${v}" aria-pressed="${S.speed === v}">${l}</button>`).join('')); }
 function render() {
   if (!S) return; if (!S.guests.some(g => g.id === sel)) sel = S.guests[0]?.id;
   $('clock').textContent = hm(S.t); $('limit').value = String(S.limit); $('pred').checked = S.predictive;
@@ -156,10 +171,9 @@ async function act(a, v) {
   } catch (e) { toast(e.message); }
   busy = false;
 }
-document.addEventListener('pointerdown', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { e.preventDefault(); act(b.dataset.act, b.dataset.v); } });
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && e.detail === 0) act(b.dataset.act, b.dataset.v); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) act(b.dataset.act, b.dataset.v); });
 const pickRow = e => { const r = e.target.closest('tr[data-id]'); if (r) { sel = +r.dataset.id; refresh(); } };
-$('rows').addEventListener('click', pickRow); $('rows').addEventListener('keydown', e => { if (e.key === 'Enter') pickRow(e); });
+$('rows').addEventListener('click', pickRow); $('rows').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickRow(e); } });
 $('limit').addEventListener('change', async () => { try { await api('/settings', {limit: +$('limit').value}); refresh(); } catch (e) { toast(e.message); } });
 $('pred').addEventListener('change', async () => { try { await api('/settings', {predictive: $('pred').checked}); refresh(); } catch (e) { toast(e.message); } });
 $('ci').addEventListener('submit', async e => { e.preventDefault();
@@ -175,6 +189,7 @@ function selectView(tab) {
     $(item.getAttribute('aria-controls')).hidden = !selected;
   }
   $('simControls').hidden = tab.id !== 'tab-operations';
+  document.querySelector('.skip-link').href = '#' + (tab.id === 'tab-operations' ? 'workspace' : tab.getAttribute('aria-controls'));
   drawChart();
 }
 for (const tab of viewTabs) {
