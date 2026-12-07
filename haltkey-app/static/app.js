@@ -79,6 +79,33 @@ function renderConsole() {
   $('log').innerHTML = S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join('');
 }
 
+function renderMonitoring() {
+  if (!S) return;
+  const query = $('monitorSearch').value.trim().toLowerCase();
+  const status = $('monitorFilter').value;
+  const patrons = S.guests.filter(g => (!status || g.status === status) &&
+    `${g.name} ${g.plate}`.toLowerCase().includes(query));
+  $('monitorCount').textContent = `${patrons.length} of ${S.guests.length} patrons`;
+  $('monitorUpdated').textContent = `Simulation time ${hm(S.t)}`;
+  $('monitorRows').innerHTML = patrons.map(g => {
+    const [, color, label] = ST[g.status];
+    const activity = g.status === 'released' ? (g.released_to_driver ? 'Vehicle released to designated driver' : 'Vehicle released after breath test') :
+      g.status === 'ride' ? 'Ride home arranged; vehicle held overnight' :
+      g.status === 'driver' ? 'Awaiting designated driver breath test' :
+      g.status === 'overnight' ? 'Vehicle held for overnight parking' :
+      g.kiosk.returned ? (g.kiosk.breath_pct == null ? 'Bracelet returned; awaiting breath test' : 'Breath test failed; awaiting retest or alternative') :
+      g.status === 'voided' ? 'Bracelet tampered with; staff review required' :
+      g.status === 'locked' ? (g.why || 'Vehicle release blocked') : 'Bracelet monitoring active; vehicle in custody';
+    const contact = g.kiosk.returned ? 'Returned' : !g.skin_contact ? 'No skin contact' : pc(g.reading);
+    const trend = g.kiosk.returned || g.reading == null ? '' : g.slope > .0002 ? 'Rising' : g.slope < -.0002 ? 'Falling' : 'Steady';
+    return `<tr><td><b>${esc(g.name)}</b><div class="small mut">${esc(g.plate)} · checked in ${hm(g.check_in)}</div></td>
+      <td>${esc(contact)}<div class="small mut">${trend}</div></td><td>${g.drinks_served}</td>
+      <td><span class="chip ${color}">${label}</span></td><td class="activity">${esc(activity)}</td>
+      <td><button class="btn" data-monitor-id="${g.id}" aria-label="View ${esc(g.name)} in Operations">View patron</button></td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="mut">No patrons match your search.</td></tr>';
+  $('monitorLog').innerHTML = S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join('') || '<li>No recorded activity yet.</li>';
+}
+
 const ch = $('chart');
 function drawChart() {
   if (!S || !H) return; const g = guest(), W = ch.clientWidth, Ht = ch.clientHeight; if (!W) return;
@@ -102,7 +129,7 @@ function renderSpeeds() { $('speeds').innerHTML = [[0,'Pause'],[10,'10×'],[60,'
 function render() {
   if (!S) return; if (!S.guests.some(g => g.id === sel)) sel = S.guests[0]?.id;
   $('clock').textContent = hm(S.t); $('limit').value = String(S.limit); $('pred').checked = S.predictive;
-  renderSpeeds(); renderPhone(); renderSim(); renderKiosk(); renderConsole(); drawChart();
+  renderSpeeds(); renderPhone(); renderSim(); renderKiosk(); renderConsole(); renderMonitoring(); drawChart();
 }
 function toast(msg) { const el = $('err'); el.textContent = msg; el.hidden = !msg; }
 
@@ -138,6 +165,43 @@ $('pred').addEventListener('change', async () => { try { await api('/settings', 
 $('ci').addEventListener('submit', async e => { e.preventDefault();
   try { const r = await api('/guests', {name: $('ciName').value.trim(), weight_kg: +$('ciW').value || 70, sex: $('ciS').value, access: $('ciA').value});
     sel = r.id; $('ciName').value = ''; refresh(); } catch (err) { toast(err.message); } });
+
+const viewTabs = [...document.querySelectorAll('.view-tab')];
+function selectView(tab) {
+  for (const item of viewTabs) {
+    const selected = item === tab;
+    item.setAttribute('aria-selected', String(selected));
+    item.tabIndex = selected ? 0 : -1;
+    $(item.getAttribute('aria-controls')).hidden = !selected;
+  }
+  $('simControls').hidden = tab.id !== 'tab-operations';
+  drawChart();
+}
+for (const tab of viewTabs) {
+  tab.addEventListener('click', () => selectView(tab));
+  tab.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const index = viewTabs.indexOf(tab);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? viewTabs.length - 1 :
+      (index + (e.key === 'ArrowRight' ? 1 : -1) + viewTabs.length) % viewTabs.length;
+    selectView(viewTabs[next]);
+    viewTabs[next].focus();
+  });
+}
+
+$('monitorSearch').addEventListener('input', renderMonitoring);
+$('monitorFilter').addEventListener('change', renderMonitoring);
+$('monitorRows').addEventListener('click', e => {
+  const button = e.target.closest('[data-monitor-id]');
+  if (!button) return;
+  sel = +button.dataset.monitorId;
+  H = null;
+  render();
+  selectView($('tab-operations'));
+  $('tab-operations').focus();
+  refresh();
+});
 
 refresh(); setInterval(() => { if (!busy) refresh(); }, 500);
 }

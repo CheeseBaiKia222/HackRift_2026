@@ -49,9 +49,9 @@ select,input{background:var(--pan2);border:1px solid var(--line);border-radius:1
   <div class="wrap">
     <div class="brand">
       <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="#46d1b0" stroke-width="4"/><rect x="11" y="17" width="18" height="6" rx="3" fill="#ff5a47"/></svg>
-      <div><h1>Haltkey</h1><div class="small mut">Working name · venue demo · all alcohol readings are simulated by the Python backend</div></div>
+      <div><h1>Haltkey</h1><div class="small mut">Quayside Social · Venue operations</div></div>
     </div>
-    <div class="ctl">
+    <div class="ctl" id="simControls">
       <div><div class="small mut">Sim time</div><div class="clock" id="clock">20:00</div></div>
       <div class="seg" id="speeds" role="group" aria-label="Simulation speed"></div>
       <button class="btn" data-act="skip">+30 min</button>
@@ -62,6 +62,31 @@ select,input{background:var(--pan2);border:1px solid var(--line);border-radius:1
     </div>
   </div>
 </header>
+
+<style>
+[hidden]{display:none!important}
+.view-nav{background:#0b1416;border-bottom:1px solid var(--line);padding:0 max(4vw,16px)}
+.view-tabs{display:flex;gap:28px}
+.view-tab{background:none;border:0;border-bottom:2px solid transparent;padding:16px 0;min-height:48px;color:var(--mut);cursor:pointer;font-weight:500}
+.view-tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.view-tab:focus-visible{outline:2px solid var(--teal);outline-offset:4px}
+.cctv-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-bottom:24px}
+.cctv-heading p{margin:8px 0 0;color:var(--mut);font-size:14px}
+.camera-status{font-size:13px;color:var(--mut);border:1px solid var(--line);padding:6px 10px;border-radius:4px}
+.camera-screen{aspect-ratio:16/9;min-height:240px;background:#090e10;border:1px solid var(--line);display:grid;place-items:center;padding:24px;text-align:center}
+.camera-screen svg{color:#738184;margin-bottom:16px}
+.camera-screen h3{font-family:Inter,system-ui,sans-serif;font-size:18px;font-weight:500}
+.camera-screen p{color:var(--mut);font-size:14px;margin:8px 0 0;max-width:360px}
+.camera-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 0;color:var(--mut);font-size:13px}
+</style>
+<nav class="view-nav" aria-label="Venue sections">
+  <div class="wrap view-tabs" role="tablist" aria-label="Venue sections">
+    <button class="view-tab" id="tab-operations" role="tab" aria-selected="true" aria-controls="view-operations" tabindex="0">Operations</button>
+    <button class="view-tab" id="tab-monitoring" role="tab" aria-selected="false" aria-controls="view-monitoring" tabindex="-1">Monitoring</button>
+    <button class="view-tab" id="tab-cctv" role="tab" aria-selected="false" aria-controls="view-cctv" tabindex="-1">CCTV</button>
+  </div>
+</nav>
+
 
 <style>
 .main{display:grid;grid-template-columns:360px minmax(0,1fr);gap:28px;align-items:start}
@@ -81,6 +106,7 @@ select,input{background:var(--pan2);border:1px solid var(--line);border-radius:1
 .pick .btn{flex:none;font-size:14px;min-height:40px}
 </style>
 <div id="err" hidden role="alert" style="background:#4a1d18;color:#ffd5cf;padding:12px max(4vw,16px);font-size:15px"></div>
+<div id="view-operations" role="tabpanel" aria-labelledby="tab-operations" tabindex="0">
 <main class="band"><div class="wrap main">
   <section aria-label="Guest app">
     <div class="small mut" style="text-align:center;margin-bottom:10px">Guest app (selected guest)</div>
@@ -156,6 +182,59 @@ form.ci .full{grid-column:1/-1}
     </div>
   </div>
 </div></section>
+
+</div>
+<section id="view-cctv" class="band" role="tabpanel" aria-labelledby="tab-cctv" tabindex="0" hidden>
+  <div class="wrap">
+    <div class="cctv-heading">
+      <div><h2>CCTV</h2><p>Venue camera footage</p></div>
+      <span class="camera-status">Not connected</span>
+    </div>
+    <div class="camera-screen">
+      <div>
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3M3 3l18 18"/></svg>
+        <h3>No camera footage yet</h3>
+        <p>The camera feed has not been connected. Footage will appear here once it is available.</p>
+      </div>
+    </div>
+    <div class="camera-footer"><span>Quayside Social</span><span>Camera integration pending</span></div>
+  </div>
+</section>
+
+<style>
+.view-tabs{overflow-x:auto}
+.monitor-tools{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.monitor-tools label{display:grid;gap:6px;font-size:13px;color:var(--mut)}
+.monitor-tools label:first-child{flex:1;min-width:200px}
+.monitor-table{min-width:900px}
+.monitor-table td{vertical-align:top;white-space:normal;padding:16px 10px}
+.monitor-table tr{cursor:default}
+.monitor-table .btn{font-size:13px;border-radius:4px}
+.monitor-table .activity{max-width:280px}
+.monitor-events{margin-top:32px;border-top:1px solid var(--line);padding-top:24px}
+.monitor-events h3{margin-bottom:12px}
+</style>
+<section id="view-monitoring" class="band" role="tabpanel" aria-labelledby="tab-monitoring" tabindex="0" hidden>
+  <div class="wrap">
+    <div class="cctv-heading">
+      <div><h2>Patron monitoring</h2><p>Bracelet readings, vehicle custody and recorded session activity. Demo data.</p></div>
+      <span class="camera-status" id="monitorUpdated">Waiting for data</span>
+    </div>
+    <div class="monitor-tools">
+      <label>Find a patron<input id="monitorSearch" type="search" placeholder="Search name or vehicle plate"></label>
+      <label>Session status<select id="monitorFilter"><option value="">All patrons</option><option value="monitoring">Monitoring</option><option value="locked">Locked</option><option value="voided">Tamper</option><option value="released">Released</option><option value="ride">Ride home</option><option value="driver">Designated driver</option><option value="overnight">Overnight</option></select></label>
+    </div>
+    <p class="small mut" id="monitorCount"></p>
+    <div class="scroll">
+      <table class="monitor-table">
+        <caption class="small mut" style="text-align:left;padding-bottom:12px">Session activity reflects recorded system actions; camera-based activity detection is not connected.</caption>
+        <thead><tr><th>Patron / vehicle</th><th>Bracelet</th><th>Drinks served</th><th>Status</th><th>Session activity</th><th>Details</th></tr></thead>
+        <tbody id="monitorRows"><tr><td colspan="6">Waiting for patron data…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="monitor-events"><h3>Recent venue activity</h3><ul class="log" id="monitorLog"><li>Waiting for events…</li></ul></div>
+  </div>
+</section>
 
 <script src="app.js"></script>
 </body>
