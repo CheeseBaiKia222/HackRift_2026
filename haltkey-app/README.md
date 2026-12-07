@@ -1,0 +1,92 @@
+# Haltkey (working name): venue demo
+
+A drunk-driving prevention system built around a venue's **custody-and-return loop**:
+guests wear a transdermal bracelet, the venue holds their car access, a reading over the
+limit locks the car, and the car is only released when the bracelet is returned **and** a
+breath test passes.
+
+All alcohol readings, devices, venue, guests and plates are **simulated**.
+
+## Run it (Windows PowerShell)
+
+```powershell
+cd haltkey-app
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m haltkey
+```
+
+Open http://127.0.0.1:8000 for the app and http://127.0.0.1:8000/docs for the interactive API docs.
+macOS/Linux: use `source .venv/bin/activate` instead of the Activate line.
+
+Run the tests:
+
+```powershell
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+## Project layout
+
+```
+haltkey-app/
+├── haltkey/
+│   ├── config.py      All tunable constants: lag, absorption, limits, drink sizes
+│   ├── physiology.py  Widmark blood-alcohol model (absorption + elimination)
+│   ├── devices.py     Mock hardware: bracelet, breathalyser, key locker, digital key, exit barrier
+│   ├── models.py      Status enum and plain data types
+│   ├── engine.py      Venue simulation: check-in, lock rules, kiosk, alternatives, JSON views
+│   ├── seed.py        Five sample guests so the demo opens mid-evening (21:10)
+│   ├── api.py         FastAPI app: background clock + REST endpoints + serves the frontend
+│   └── __main__.py    `python -m haltkey` entry point
+├── static/
+│   ├── index.html     Guest app, lag chart, checkout kiosk and venue console
+│   └── app.js         Thin client: polls /api/state every 500 ms, posts actions
+└── tests/             pytest: physiology, lag, lock rules, tamper, kiosk, HTTP loop
+```
+
+## How the simulation works
+
+| Piece | Model |
+|---|---|
+| True BAC | Widmark: grams in body / (r × weight × 10). Absorption rate 4/hr, elimination 0.015 %/hr. r = 0.68 male, 0.55 female |
+| Bracelet | True BAC from 40 min earlier, smoothed over 12 min, ±0.002 % noise. Returns `None` with no skin contact |
+| Reading lock | Bracelet estimate ≥ limit → car locked |
+| Predictive lock | Estimate ≥ half the limit and (estimate + 20-min trend × 30 min) ≥ limit → car locked |
+| Tamper | Bracelet removed or clasp broken before checkout → session voided, staff-witnessed breath test required |
+| Kiosk | Return bracelet → breath test (current BAC, ±0.002 %) → release if under limit |
+| Alternatives | Ride home, designated driver (must pass own breath test), or overnight parking |
+
+Breath readings are also shown in µg/100 ml breath (0.08 % BAC ≈ 35 µg, Singapore's breath limit).
+
+## API
+
+| Method | Path | Body |
+|---|---|---|
+| GET | `/api/state` | — |
+| GET | `/api/guests/{id}/history` | — |
+| POST | `/api/clock` | `{"speed": 0 \| 10 \| 60 \| 300}` |
+| POST | `/api/clock/skip` | `{"minutes": 30}` |
+| POST | `/api/reset` | — |
+| POST | `/api/settings` | `{"limit": 0.08 \| 0.05 \| 0.03, "predictive": true}` |
+| POST | `/api/guests` | `{"name", "weight_kg", "sex": "male\|female", "access": "locker\|digital\|gate"}` |
+| POST | `/api/guests/{id}/drinks` | `{"kind": "beer\|wine\|shot\|cocktail"}` |
+| POST | `/api/guests/{id}/tamper` | `{"kind": "remove\|break"}` |
+| POST | `/api/guests/{id}/kiosk/return` | — |
+| POST | `/api/guests/{id}/kiosk/breath` | — |
+| POST | `/api/guests/{id}/kiosk/driver-test` | — |
+| POST | `/api/guests/{id}/alternative` | `{"choice": "ride\|driver\|overnight"}` |
+
+Rule violations return 400 with a `detail` message, unknown guests 404, bad input 422.
+
+## Swapping in real hardware
+
+The engine only calls the interfaces in `devices.py`. To pilot with real devices, keep the
+method names and replace the internals:
+
+- `TransdermalBracelet.sample()` → read the sensor over BLE instead of computing from the lagged true BAC.
+- `Breathalyser.measure()` → call the kiosk breathalyser's SDK.
+- `KeyLocker` / `DigitalKey` / `ExitBarrier` `.lock()` / `.release()` → locker controller, OEM digital-key API, car park gate controller.
+
+State is in memory and resets on restart. A pilot would add a database, staff login and audit log.
