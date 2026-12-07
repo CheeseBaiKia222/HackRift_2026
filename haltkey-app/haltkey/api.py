@@ -9,11 +9,13 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .seed import build_demo_venue
+from .forecast import MODEL_PATH
+from .physiology import Traits
+from .seed import build_demo_venue, build_last_round_venue
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 TICK_SECONDS = 0.25
@@ -26,9 +28,10 @@ class Sim:
         self.lock = threading.Lock()
         self.reset()
 
-    def reset(self) -> None:
-        self.venue = build_demo_venue()
-        self.speed = 60          # simulated minutes per real minute (60x = 1 sim min per second)
+    def reset(self, scenario: str = "evening") -> None:
+        last_round = scenario == "last_round"
+        self.venue = build_last_round_venue() if last_round else build_demo_venue()
+        self.speed = 0 if last_round else 60          # simulated minutes per real minute (60x = 1 sim min per second)
         self._carry = 0.0
 
     def tick(self, seconds: float) -> None:
@@ -74,12 +77,16 @@ class ClockIn(BaseModel):
 
 
 class SkipIn(BaseModel):
-    minutes: int = Field(30, ge=1, le=600)
+    minutes: int = Field(30, ge=1, le=1440)
+
+
+class ResetIn(BaseModel):
+    scenario: Literal["evening", "last_round"] = "evening"
 
 
 class SettingsIn(BaseModel):
     limit: float | None = None
-    predictive: bool | None = None
+    mode: Literal["ai", "trend", "reading"] | None = None
 
 
 class CheckInIn(BaseModel):
@@ -91,6 +98,11 @@ class CheckInIn(BaseModel):
 
 class DrinkIn(BaseModel):
     kind: Literal["beer", "wine", "shot", "cocktail"]
+    recorded: bool = True
+
+
+class DriverIn(BaseModel):
+    driver_bac: float = Field(0.0, ge=0, le=0.4)     # simulated: what the driver has in their blood
 
 
 class TamperIn(BaseModel):
@@ -129,10 +141,10 @@ def skip(body: SkipIn):
 
 
 @app.post("/api/reset")
-def reset():
+def reset(body: ResetIn = ResetIn()):
     with sim.lock:
-        sim.reset()
-    return {"ok": True}
+        sim.reset(body.scenario)
+        return {"ok": True, "select": max(sim.venue.guests) if body.scenario == "last_round" else None}
 
 
 @app.post("/api/settings")
@@ -140,16 +152,23 @@ def settings(body: SettingsIn):
     with sim.lock:
         if body.limit is not None:
             sim.venue.set_limit(body.limit)
-        if body.predictive is not None:
-            sim.venue.predictive = body.predictive
-        return {"limit": sim.venue.limit, "predictive": sim.venue.predictive}
+        if body.mode is not None:
+            sim.venue.set_mode(body.mode)
+        return {"limit": sim.venue.limit, "mode": sim.venue.mode}
+
+
+@app.get("/api/evaluation")
+def evaluation():
+    """Saved comparison of the old rules, the textbook formula and the AI."""
+    return FileResponse(MODEL_PATH.with_name("evaluation.json"), media_type="application/json")
 
 
 @app.post("/api/guests", status_code=201)
 def check_in(body: CheckInIn):
     with sim.lock:
         v = sim.venue
-        g = v.check_in(body.name, body.weight_kg, body.sex, body.access, at=v.t + 1)
+        g = v.check_in(body.name, body.weight_kg, body.sex, body.access, at=v.t + 1,
+                       traits=Traits.sample(v.rng))
         v.advance(1)
         return {"id": g.id}
 
@@ -157,7 +176,7 @@ def check_in(body: CheckInIn):
 @app.post("/api/guests/{gid}/drinks")
 def drink(gid: int, body: DrinkIn):
     with sim.lock:
-        sim.venue.serve_drink(gid, body.kind)
+        sim.venue.serve_drink(gid, body.kind, body.recorded)
     return {"ok": True}
 
 
@@ -182,9 +201,9 @@ def kiosk_breath(gid: int):
 
 
 @app.post("/api/guests/{gid}/kiosk/driver-test")
-def kiosk_driver(gid: int):
+def kiosk_driver(gid: int, body: DriverIn = DriverIn()):
     with sim.lock:
-        return sim.venue.driver_breath_test(gid)
+        return sim.venue.driver_breath_test(gid, body.driver_bac)
 
 
 @app.post("/api/guests/{gid}/alternative")

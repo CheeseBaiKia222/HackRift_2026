@@ -19,10 +19,23 @@ SAMPLE_GUESTS = [
          drinks=[(15, "beer"), (40, "beer"), (65, "beer")], tamper=(95, "remove")),
 ]
 
+# Finished three drinks in the last quarter hour, then walks to the kiosk.
+LAST_ROUND_GUEST = dict(name="Arjun Menon", plate="SNB 2640 K", weight_kg=76, sex="male", access="locker", slot=3,
+                        check_in=0, drinks=[(10, "beer"), (35, "beer"), (76, "cocktail"), (82, "shot"), (86, "beer")])
+
 
 def build_demo_venue(seed: Optional[int] = None, prerun_minutes: int = 70) -> Venue:
+    return _build(SAMPLE_GUESTS, seed, prerun_minutes)
+
+
+def build_last_round_venue() -> Venue:
+    """Opens at the moment a guest would pass a breath test while still climbing."""
+    return _build([*SAMPLE_GUESTS, LAST_ROUND_GUEST], seed=4, prerun_minutes=92)
+
+
+def _build(guests: list[dict], seed: Optional[int], prerun_minutes: int) -> Venue:
     v = Venue(seed=seed)
-    for s in SAMPLE_GUESTS:
+    for s in guests:
         g = v.check_in(s["name"], s["weight_kg"], s["sex"], s["access"],
                        plate=s["plate"], slot=s.get("slot"), at=s["check_in"])
         for t, kind in s["drinks"]:

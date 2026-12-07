@@ -24,7 +24,8 @@ STUCK = {Status.LOCKED, Status.VOIDED}
 class Drink:
     t: int
     kind: str
-    grams: float
+    grams: float                # what the guest really drinks
+    recorded: bool = True       # False = bought by a friend, so the venue never logged it
     served: bool = False
 
 
@@ -51,3 +52,7 @@ class KioskState:
     breath_pct: Optional[float] = None
     breath_ug: Optional[int] = None
     breath_t: Optional[int] = None
+    breath_ok: Optional[bool] = None    # breath alone was under the limit
+    held: bool = False                  # breath was fine but the AI forecast held the car
+    forecast: Optional[dict] = None     # AI forecast made at the breath test
+    retest_t: Optional[int] = None      # when a retest is likely to pass

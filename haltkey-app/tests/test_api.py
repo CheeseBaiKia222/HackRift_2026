@@ -34,3 +34,15 @@ def test_validation_errors():
         assert c.post("/api/guests/999/drinks", json={"kind": "beer"}).status_code == 404
         assert c.post("/api/guests/1/drinks", json={"kind": "absinthe"}).status_code == 422
         assert c.post("/api/clock", json={"speed": 7}).status_code == 422
+
+
+def test_last_round_scenario_and_evaluation():
+    with client() as c:
+        gid = c.post("/api/reset", json={"scenario": "last_round"}).json()["select"]
+        assert c.get("/api/state").json()["speed"] == 0
+        c.post(f"/api/guests/{gid}/kiosk/return")
+        r = c.post(f"/api/guests/{gid}/kiosk/breath").json()
+        assert r["held"] and r["forecast"]["risk"] > 0.9
+        assert c.post("/api/settings", json={"mode": "trend"}).json()["mode"] == "trend"
+        k = c.get("/api/evaluation").json()["typical"]["kiosk"]["policies"]
+        assert k["ai"]["unsafe"] < k["formula_margin"]["unsafe"] < k["breath"]["unsafe"]

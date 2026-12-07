@@ -38,3 +38,15 @@ DRINKS = {
 
 # Alternatives offered when a car stays locked.
 RIDE_ETA_MIN = 8
+
+# AI release-risk forecast (see forecast.py). Risk = chance of being over the limit
+# at any point in the next 60 minutes.
+MODES = ("ai", "trend", "reading")
+AI_RELEASE_MAX_RISK = 0.10          # kiosk: hold the car at or above this risk
+AI_LOCK_RISK = 0.70                 # during the evening: lock at or above this risk
+
+# A designated driver has no bracelet history to forecast from, so the bar is stricter.
+DRIVER_LIMIT_PCT = 0.02
+
+# Cars held overnight can be collected from this time.
+COLLECT_MINUTE_OF_DAY = 7 * 60

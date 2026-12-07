@@ -7,20 +7,24 @@ from typing import Optional
 
 from . import config
 from .devices import Breathalyser, TransdermalBracelet, VehicleAccess, make_access
+from .forecast import Observer, load_model
 from .models import STUCK, Drink, Event, HistPoint, KioskState, Status
-from .physiology import Body, minutes_until_below
+from .physiology import Body, Traits
 
 
 class Guest:
     def __init__(self, gid: int, name: str, plate: str, weight_kg: float, sex: str,
-                 access: VehicleAccess, check_in: int) -> None:
+                 access: VehicleAccess, check_in: int, traits: Traits = Traits()) -> None:
         if sex not in config.WIDMARK_R:
             raise ValueError("sex must be 'male' or 'female'")
         self.id = gid
         self.name = name
         self.plate = plate
         self.sex = sex
-        self.body = Body(weight_kg, config.WIDMARK_R[sex])
+        self.traits = traits                        # hidden from every decision rule
+        self.body = Body(weight_kg, config.WIDMARK_R[sex] * traits.r_scale,
+                         traits.absorption_per_hour, traits.elimination_pct_per_hour)
+        self.observer = Observer(weight_kg, sex)    # what the venue can actually see
         self.bracelet = TransdermalBracelet(serial=f"HK-{gid:05d}")
         self.access = access
         self.check_in = check_in
@@ -33,6 +37,7 @@ class Guest:
         self.released_at: Optional[int] = None
         self.released_to_driver = False
         self.ride_eta: Optional[int] = None
+        self.collect_from: Optional[int] = None
 
     # -- history helpers -------------------------------------------------
     def point_at(self, t: int) -> Optional[HistPoint]:
@@ -59,7 +64,8 @@ class Venue:
         self.name = name
         self.t = 0
         self.limit = config.DEFAULT_LIMIT_PCT
-        self.predictive = True
+        self.mode = "ai"            # what decides: "ai", "trend" or "reading"
+        self.ai = load_model()
         self.guests: dict[int, Guest] = {}
         self.events: list[Event] = []
         self.rng = random.Random(seed)
@@ -70,7 +76,7 @@ class Venue:
     # -- setup -----------------------------------------------------------
     def check_in(self, name: str, weight_kg: float, sex: str, access_kind: str,
                  plate: Optional[str] = None, slot: Optional[int] = None,
-                 at: Optional[int] = None) -> Guest:
+                 at: Optional[int] = None, traits: Traits = Traits()) -> Guest:
         name = name.strip()
         if not name:
             raise ValueError("Name is required")
@@ -81,7 +87,7 @@ class Venue:
             self._next_slot = max(self._next_slot, slot + 1)
         slot = slot or 0
         g = Guest(self._next_id, name[:40], plate, weight_kg, sex,
-                  make_access(access_kind, plate, slot), self.t if at is None else at)
+                  make_access(access_kind, plate, slot), self.t if at is None else at, traits)
         self._next_id += 1
         g.access.lock()  # venue holds the car from check-in
         self.guests[g.id] = g
@@ -89,9 +95,15 @@ class Venue:
                      f"{g.access.label.lower()} taken into custody.", t=g.check_in)
         return g
 
-    def schedule_drink(self, gid: int, t: int, kind: str) -> None:
-        grams, _ = self._drink(kind)
-        self.get(gid).drinks.append(Drink(t=t, kind=kind, grams=grams))
+    def schedule_drink(self, gid: int, t: int, kind: str, recorded: bool = True,
+                       grams: Optional[float] = None) -> None:
+        standard, _ = self._drink(kind)
+        self.get(gid).drinks.append(Drink(t=t, kind=kind, grams=grams or standard, recorded=recorded))
+
+    def set_mode(self, mode: str) -> None:
+        if mode not in config.MODES:
+            raise ValueError(f"mode must be one of {config.MODES}")
+        self.mode = mode
 
     def set_limit(self, limit: float) -> None:
         if round(limit, 3) not in config.ALLOWED_LIMITS:
@@ -111,15 +123,15 @@ class Venue:
             return
         for d in g.drinks:
             if not d.served and d.t <= t:
-                d.served = True
-                g.body.ingest(d.grams)
+                self._drink_up(g, d)
         bac = g.body.tick(1)
 
         if g.tamper_at and g.tamper_at[0] == t and g.bracelet.skin_contact:
             self._tamper(g, g.tamper_at[1])
 
-        lagged = g.point_at(t - config.SENSOR_LAG_MIN)
-        reading = g.bracelet.sample(lagged.bac if lagged else 0.0, self.rng)
+        lagged = g.point_at(t - g.traits.lag_min)
+        reading = g.bracelet.sample(lagged.bac * g.traits.sensor_gain if lagged else 0.0, self.rng)
+        g.observer.step(reading)
         g.hist.append(HistPoint(t=t, bac=bac, reading=reading, estimate=g.bracelet.estimate))
         self._apply_rules(g)
 
@@ -141,21 +153,31 @@ class Venue:
             self._lock(g, "Bracelet reading over limit",
                        f"Locked: bracelet reads {est:.3f}% (limit {self.limit:.3f}%).")
             return
-        if self.predictive and est >= self.limit * config.PREDICT_MIN_FRACTION:
+        if self.mode == "ai":
+            fc = self.ai.forecast(g.observer, self.limit)
+            if fc.risk >= config.AI_LOCK_RISK:
+                self._lock(g, "AI forecast: likely over the limit within the hour",
+                           f"AI lock: {fc.risk:.0%} chance of being over {self.limit:.2f}% within "
+                           f"60 min (expected peak {fc.peak:.3f}%).")
+            return
+        if self.mode == "trend" and est >= self.limit * config.PREDICT_MIN_FRACTION:
             projected = est + max(0.0, g.slope(self.t)) * config.PREDICT_HORIZON_MIN
             if projected >= self.limit:
                 self._lock(g, f"Projected to pass limit within {config.PREDICT_HORIZON_MIN} min",
-                           f"Predictive lock: trend projects {projected:.3f}% "
+                           f"Trend lock: trend projects {projected:.3f}% "
                            f"within {config.PREDICT_HORIZON_MIN} min.")
 
     # -- guest and kiosk actions -----------------------------------------
-    def serve_drink(self, gid: int, kind: str) -> None:
+    def serve_drink(self, gid: int, kind: str, recorded: bool = True) -> None:
         g = self.get(gid)
         if g.kiosk.returned or g.status == Status.RELEASED:
             raise ValueError("Session is closed")
         grams, label = self._drink(kind)
-        g.drinks.append(Drink(t=self.t, kind=kind, grams=grams))
-        self._log(g, f"Served: {label} ({grams} g alcohol).")
+        d = Drink(t=self.t, kind=kind, grams=grams, recorded=recorded)
+        g.drinks.append(d)
+        self._drink_up(g, d)
+        if recorded:
+            self._log(g, f"Served: {label} ({grams} g alcohol).")
 
     def tamper(self, gid: int, kind: str) -> None:
         g = self.get(gid)
@@ -180,20 +202,37 @@ class Venue:
         g = self.get(gid)
         if not g.kiosk.returned:
             raise ValueError("Return the bracelet before the breath test")
-        if g.status not in (Status.MONITORING, Status.LOCKED, Status.VOIDED):
+        if g.status in (Status.RIDE, Status.OVERNIGHT):
+            if self.t < g.collect_from:
+                raise ValueError("Car is held overnight: collection opens at 07:00")
+        elif g.status not in (Status.MONITORING, Status.LOCKED, Status.VOIDED):
             raise ValueError(f"No breath test needed: status is {g.status.value}")
         res = self.breathalyser.measure(g.body.bac, self.rng)
         g.kiosk.breath_pct, g.kiosk.breath_ug, g.kiosk.breath_t = res.bac_pct, res.breath_ug, self.t
         witnessed = "Staff-witnessed breath " if g.status == Status.VOIDED else "Breath "
-        if res.bac_pct < self.limit:
+        fc = self.ai.forecast(g.observer, self.limit, res.bac_pct)
+        g.kiosk.forecast = fc.as_dict(self.t)
+        g.kiosk.breath_ok = res.bac_pct < self.limit
+        # The AI can only add a hold. It never overrides a failed breath test.
+        g.kiosk.held = g.kiosk.breath_ok and self.mode == "ai" and fc.risk >= config.AI_RELEASE_MAX_RISK
+        out = {"bac_pct": res.bac_pct, "breath_ug": res.breath_ug, "held": g.kiosk.held, "forecast": g.kiosk.forecast}
+        if g.kiosk.breath_ok and not g.kiosk.held:
+            g.kiosk.retest_t = None
             msg = self._release(g)
             self._log(g, f"{witnessed}{res.bac_pct:.3f}% — pass. {msg}.", "ok")
-            return {"passed": True, "bac_pct": res.bac_pct, "breath_ug": res.breath_ug}
-        if g.status == Status.MONITORING:
-            g.status, g.why = Status.LOCKED, "Kiosk breath test over limit"
-        self._log(g, f"{witnessed}{res.bac_pct:.3f}% — over limit. Vehicle stays locked.", "bad")
-        return {"passed": False, "bac_pct": res.bac_pct, "breath_ug": res.breath_ug,
-                "retest_in_min": minutes_until_below(res.bac_pct, self.limit)}
+            return {"passed": True, **out}
+        wait = max(5, fc.clear_in_min)
+        g.kiosk.retest_t = self.t + wait
+        if g.status != Status.VOIDED:
+            g.status = Status.LOCKED
+            g.why = "Breath is under the limit now, but the AI forecast says it may not stay there" \
+                if g.kiosk.held else "Kiosk breath test over limit"
+        if g.kiosk.held:
+            self._log(g, f"{witnessed}{res.bac_pct:.3f}% — under limit, but AI hold: {fc.risk:.0%} chance of "
+                         f"being over within 60 min (expected peak {fc.peak:.3f}%).", "bad")
+        else:
+            self._log(g, f"{witnessed}{res.bac_pct:.3f}% — over limit. Vehicle stays locked.", "bad")
+        return {"passed": False, **out, "retest_in_min": wait}
 
     def choose_alternative(self, gid: int, choice: str) -> None:
         g = self.get(gid)
@@ -202,12 +241,13 @@ class Venue:
             raise ValueError("Alternatives are offered only when the car is locked")
         if choice == "ride":
             g.status, g.ride_eta = Status.RIDE, self.t + config.RIDE_ETA_MIN
+            g.collect_from = self._next_collection()
             self._log(g, "Ride booked through ride-hail partner. Car held in custody overnight.", "ok")
         elif choice == "driver":
             g.status = Status.DRIVER
             self._log(g, "Designated driver nominated; awaiting driver breath test.", "ok")
         elif choice == "overnight":
-            g.status = Status.OVERNIGHT
+            g.status, g.collect_from = Status.OVERNIGHT, self._next_collection()
             self._log(g, "Overnight parking booked. Collect from 07:00 with sober reading.", "ok")
         else:
             raise ValueError("choice must be ride, driver or overnight")
@@ -217,8 +257,11 @@ class Venue:
         if g.status != Status.DRIVER:
             raise ValueError("No designated driver nominated")
         res = self.breathalyser.measure(driver_bac, self.rng)
-        if res.bac_pct >= self.limit:
-            self._log(g, f"Driver breath {res.bac_pct:.3f}% — over limit. Keys withheld.", "bad")
+        driver_limit = min(config.DRIVER_LIMIT_PCT, self.limit)
+        if res.bac_pct >= driver_limit:
+            g.status, g.why = Status.LOCKED, "Designated driver did not pass the breath test"
+            self._log(g, f"Driver breath {res.bac_pct:.3f}% — over the {driver_limit:.2f}% driver limit. "
+                         f"Keys withheld.", "bad")
             return {"passed": False, "bac_pct": res.bac_pct}
         g.released_to_driver = True
         msg = self._release(g)
@@ -236,7 +279,9 @@ class Venue:
         count = lambda *s: sum(1 for g in gs if g.status in s)  # noqa: E731
         return {
             "venue": self.name, "t": self.t, "start_minute": config.START_MINUTE_OF_DAY,
-            "limit": self.limit, "predictive": self.predictive,
+            "limit": self.limit, "mode": self.mode,
+            "driver_limit": min(config.DRIVER_LIMIT_PCT, self.limit),
+            "release_max_risk": config.AI_RELEASE_MAX_RISK,
             "drinks": {k: {"grams": v[0], "label": v[1]} for k, v in config.DRINKS.items()},
             "kpis": {
                 "active": count(Status.MONITORING, Status.LOCKED, Status.VOIDED),
@@ -263,15 +308,33 @@ class Venue:
             "bracelet": g.bracelet.condition, "skin_contact": g.bracelet.skin_contact,
             "reading": None if not last or last.reading is None else round(last.reading, 4),
             "true_bac": None if not last else round(last.bac, 4),
-            "slope": g.slope(self.t), "drinks_served": sum(d.served for d in g.drinks),
+            "slope": g.slope(self.t), "drinks_served": sum(d.served and d.recorded for d in g.drinks),
             "kiosk": g.kiosk.__dict__, "release_msg": g.access.release_message(),
             "released_at": g.released_at, "released_to_driver": g.released_to_driver,
-            "ride_eta": g.ride_eta,
-            "retest_in_min": None if g.kiosk.breath_pct is None
-            else minutes_until_below(g.kiosk.breath_pct, self.limit),
+            "ride_eta": g.ride_eta, "collect_from": g.collect_from,
+            "retest_in_min": None if g.kiosk.retest_t is None else max(0, g.kiosk.retest_t - self.t),
+            "forecast": self._live_forecast(g),
         }
 
     # -- internals -------------------------------------------------------
+    def _live_forecast(self, g: Guest) -> Optional[dict]:
+        """Forecast from the bracelet and recorded drinks, until a breath test replaces it."""
+        if not g.hist or g.kiosk.forecast or g.status == Status.RELEASED:
+            return None
+        return self.ai.forecast(g.observer, self.limit).as_dict(self.t)
+
+    @staticmethod
+    def _drink_up(g: Guest, d: Drink) -> None:
+        d.served = True
+        g.body.ingest(d.grams)
+        if d.recorded:
+            g.observer.log_drink(config.DRINKS[d.kind][0])
+
+    def _next_collection(self) -> int:
+        """Simulated minute of the next 07:00."""
+        wait = (config.COLLECT_MINUTE_OF_DAY - config.START_MINUTE_OF_DAY - self.t) % 1440
+        return self.t + (wait or 1440)
+
     def _tamper(self, g: Guest, kind: str) -> None:
         if kind == "remove":
             g.bracelet.remove()

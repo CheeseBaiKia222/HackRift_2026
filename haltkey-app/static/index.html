@@ -56,9 +56,11 @@ select,input{background:var(--pan2);border:1px solid var(--line);border-radius:1
       <div class="seg" id="speeds" role="group" aria-label="Simulation speed"></div>
       <button class="btn" data-act="skip">+30 min</button>
       <button class="btn" data-act="reset">Reset</button>
+      <button class="btn" data-act="lastround" title="Opens paused, with a guest who would pass a breath test while still climbing">Last-round demo</button>
       <label class="inl">Limit
         <select id="limit"><option value="0.08">0.08% (SG legal)</option><option value="0.05">0.05% (venue strict)</option><option value="0.03">0.03% (zero-tolerance)</option></select></label>
-      <label class="inl"><input type="checkbox" id="pred" checked style="min-height:auto;width:20px;height:20px"> Predictive lock</label>
+      <label class="inl">Decided by
+        <select id="mode"><option value="ai">AI forecast</option><option value="trend">Trend rule (old)</option><option value="reading">Bracelet reading only</option></select></label>
     </div>
   </div>
 </header>
@@ -84,6 +86,7 @@ select,input{background:var(--pan2);border:1px solid var(--line);border-radius:1
     <button class="view-tab" id="tab-operations" role="tab" aria-selected="true" aria-controls="view-operations" tabindex="0">Operations</button>
     <button class="view-tab" id="tab-monitoring" role="tab" aria-selected="false" aria-controls="view-monitoring" tabindex="-1">Monitoring</button>
     <button class="view-tab" id="tab-cctv" role="tab" aria-selected="false" aria-controls="view-cctv" tabindex="-1">CCTV</button>
+    <button class="view-tab" id="tab-evidence" role="tab" aria-selected="false" aria-controls="view-evidence" tabindex="-1">AI evidence</button>
   </div>
 </nav>
 
@@ -119,7 +122,7 @@ select,input{background:var(--pan2);border:1px solid var(--line);border-radius:1
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mut);margin:8px 0}
 .legend b{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
 .simbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.kiosk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.kiosk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
 .step{background:var(--pan2);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .step .n{font-family:Archivo;font-weight:800;font-size:13px;color:var(--mut)}
 .step.done{border-color:var(--teal)}.step.fail{border-color:var(--coral)}
@@ -130,9 +133,9 @@ select,input{background:var(--pan2);border:1px solid var(--line);border-radius:1
   <div class="right">
     <section class="panel" aria-label="Lag chart">
       <div class="row"><h2 id="chTitle">Bracelet vs. true BAC</h2><span class="small mut" id="chNow"></span></div>
-      <div class="legend"><span><b style="background:var(--teal)"></b>Bracelet reading (what the system sees)</span><span><b style="background:repeating-linear-gradient(90deg,#eef4f2 0 4px,transparent 4px 7px)"></b>True BAC (simulation only)</span><span><b style="background:var(--coral)"></b>Release limit</span></div>
+      <div class="legend"><span><b style="background:var(--teal)"></b>Bracelet reading (what the system sees)</span><span><b style="background:repeating-linear-gradient(90deg,#eef4f2 0 4px,transparent 4px 7px)"></b>True BAC (simulation only)</span><span><b style="background:var(--yel)"></b>AI forecast, next 60 min if no more drinks</span><span><b style="background:var(--coral)"></b>Release limit</span></div>
       <div class="fig" style="min-height:260px"><svg id="chart" role="img" aria-label="Bracelet reading and true blood alcohol over time"></svg></div>
-      <p class="small mut" style="margin:10px 0 0">Skin vapour trails blood alcohol by about 40 minutes. Predictive lock projects the current trend 30 minutes ahead, and the kiosk breath test is the real gate.</p>
+      <p class="small mut" style="margin:10px 0 0">Skin vapour trails blood alcohol by 25 to 80 minutes depending on the person. The AI never sees the true BAC line: it forecasts from the bracelet, recorded drinks and the breath test. The shaded area is its typical error.</p>
       <div class="simbar" id="simbar"></div>
     </section>
 
@@ -167,7 +170,7 @@ form.ci .full{grid-column:1/-1}
 <section class="band" style="background:#0b1416;border-top:1px solid var(--line)"><div class="wrap">
   <div class="row"><h2>Venue console · Quayside Social</h2><span class="small mut">Sample venue and guests</span></div>
   <div class="kpis" id="kpis"></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Guest</th><th>Car</th><th>Access</th><th class="num">Bracelet</th><th>Trend</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Guest</th><th>Car</th><th>Access</th><th class="num">Bracelet</th><th>Trend</th><th class="num">AI risk, next hour</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
   <div class="cols">
     <div><h3 style="margin-bottom:10px">Event log</h3><ul class="log" id="log"></ul></div>
     <div class="panel">
@@ -233,6 +236,18 @@ form.ci .full{grid-column:1/-1}
       </table>
     </div>
     <div class="monitor-events"><h3>Recent venue activity</h3><ul class="log" id="monitorLog"><li>Waiting for events…</li></ul></div>
+  </div>
+</section>
+
+<style>
+.evi{margin-top:28px}.evi h3{margin-bottom:4px}.evi table{margin-top:8px;min-width:640px}
+.evi tr{cursor:default}.evi tbody tr:hover{background:none}.evi tr.ai td{background:#12302b;font-weight:600}
+.evi td:first-child{white-space:normal}
+</style>
+<section id="view-evidence" class="band" role="tabpanel" aria-labelledby="tab-evidence" tabindex="0" hidden>
+  <div class="wrap">
+    <div class="cctv-heading"><div><h2>Does the AI make better decisions?</h2><p>Simulated people the model never saw in training. No real-person data yet.</p></div></div>
+    <div id="evidence">Loading results…</div>
   </div>
 </section>
 

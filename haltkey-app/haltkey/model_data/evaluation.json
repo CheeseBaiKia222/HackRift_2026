@@ -1,0 +1,124 @@
+{
+ "limit": 0.08,
+ "max_release_risk": 0.1,
+ "typical": {
+  "kiosk": {
+   "people": 40000,
+   "passed_breath": 13318,
+   "truly_safe": 12428,
+   "policies": {
+    "breath": {
+     "released": 13318,
+     "unsafe": 890,
+     "needless_holds": 0
+    },
+    "formula": {
+     "released": 12791,
+     "unsafe": 404,
+     "needless_holds": 41
+    },
+    "formula_margin": {
+     "released": 11480,
+     "unsafe": 97,
+     "needless_holds": 1045
+    },
+    "ai": {
+     "released": 11431,
+     "unsafe": 48,
+     "needless_holds": 1045
+    }
+   }
+  },
+  "locks": {
+   "people": 3000,
+   "crossed": 2107,
+   "never_crossed": 893,
+   "modes": {
+    "reading": {
+     "median_delay_min": 55,
+     "locked_before_over": 3,
+     "missed": 48,
+     "false_locks": 25
+    },
+    "trend": {
+     "median_delay_min": 33.0,
+     "locked_before_over": 122,
+     "missed": 3,
+     "false_locks": 218
+    },
+    "formula": {
+     "median_delay_min": -4,
+     "locked_before_over": 1329,
+     "missed": 30,
+     "false_locks": 68
+    },
+    "ai": {
+     "median_delay_min": -6,
+     "locked_before_over": 1487,
+     "missed": 18,
+     "false_locks": 85
+    }
+   }
+  }
+ },
+ "harder": {
+  "kiosk": {
+   "people": 40000,
+   "passed_breath": 16551,
+   "truly_safe": 14470,
+   "policies": {
+    "breath": {
+     "released": 16551,
+     "unsafe": 2081,
+     "needless_holds": 0
+    },
+    "formula": {
+     "released": 16037,
+     "unsafe": 1569,
+     "needless_holds": 2
+    },
+    "formula_margin": {
+     "released": 14468,
+     "unsafe": 604,
+     "needless_holds": 606
+    },
+    "ai": {
+     "released": 14251,
+     "unsafe": 387,
+     "needless_holds": 606
+    }
+   }
+  },
+  "locks": {
+   "people": 3000,
+   "crossed": 1906,
+   "never_crossed": 1094,
+   "modes": {
+    "reading": {
+     "median_delay_min": 102.0,
+     "locked_before_over": 0,
+     "missed": 158,
+     "false_locks": 0
+    },
+    "trend": {
+     "median_delay_min": 75.0,
+     "locked_before_over": 0,
+     "missed": 50,
+     "false_locks": 39
+    },
+    "formula": {
+     "median_delay_min": -7,
+     "locked_before_over": 1053,
+     "missed": 99,
+     "false_locks": 51
+    },
+    "ai": {
+     "median_delay_min": -3,
+     "locked_before_over": 993,
+     "missed": 107,
+     "false_locks": 38
+    }
+   }
+  }
+ }
+}
