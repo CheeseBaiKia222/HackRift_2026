@@ -118,7 +118,7 @@ label.inl { display: flex; align-items: center; gap: 8px; font-size: 13px; color
 .read { font-family: Archivo, sans-serif; font-size: 28px; font-weight: 700; line-height: 1; }
 .console-band { padding-top: 0; }
 .console-heading { padding-top: 28px; border-top: 1px solid var(--line); }
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 24px 0; padding: 24px 0; border-block: 1px solid var(--line); }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; margin: 24px 0; padding: 24px 0; border-block: 1px solid var(--line); }
 .kpi { padding-inline: 24px; border-right: 1px solid var(--line); }
 .kpi:first-child { padding-left: 0; }
 .kpi:last-child { border: 0; }
@@ -348,6 +348,15 @@ body[data-audience=guest] .phone { height: 780px; display: flex; flex-direction:
 .phone .car { min-height: 170px; }
 @media (max-width: 480px) { body[data-audience=guest] .phone { height: 85svh; min-height: 540px; max-height: 780px; } }
 
+/* Early-warning AI nudge on the guest phone */
+.nudge { border-radius: 12px; padding: 16px; background: var(--warning-bg); border: 1px solid #63573a; color: #f4e3b5; display: grid; gap: 10px; }
+.nudge-head { display: flex; align-items: center; gap: 8px; }
+.nudge-head b { font-size: 16px; }
+.nudge-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--yel); animation: nudge-pulse 1.6s ease-in-out infinite; }
+.nudge-risk { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--yel); border: 1px solid #63573a; border-radius: 999px; padding: 2px 8px; }
+.nudge p { margin: 0; }
+@keyframes nudge-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .nudge-dot { animation: none; } }
 /* Staff alerts: bell count, pop-ups and the Alerts tab. Pop-ups sit left, clear of the demo controls. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .alert-count { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--coral); color: #2b0d08; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; }

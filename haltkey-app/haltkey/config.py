@@ -49,3 +49,8 @@ STAFF = (
 
 # Standard car bays shown on the supplied demo car park plan.
 PARKING_BAYS = tuple(f"{row}{number:02d}" for row, count in (("A", 18), ("B", 18), ("C", 18), ("D", 18), ("E", 18), ("F", 16)) for number in range(1, count + 1))
+
+# Early-warning nudge (risk forecast shown to the guest before any lock).
+NUDGE_RISK = 0.5                    # forecast probability that triggers a nudge
+NUDGE_SNOOZE_MIN = 20               # "Remind me later" delay
+FORECAST_R = 0.62                   # population-average Widmark r for the drink-log estimate

@@ -216,6 +216,13 @@ def alternative(gid: int, body: AlternativeIn):
     return {"ok": True}
 
 
+@app.post("/api/guests/{gid}/nudge/snooze")
+def snooze_nudge(gid: int):
+    with sim.lock:
+        sim.venue.snooze_nudge(gid)
+    return {"ok": True}
+
+
 @app.post("/api/guests/{gid}/ride/cancel")
 def cancel_ride(gid: int):
     with sim.lock:
