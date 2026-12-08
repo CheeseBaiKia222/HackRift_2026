@@ -95,4 +95,6 @@ method names and replace the internals:
 
 State is in memory and resets on restart. A pilot would add a database, staff login and audit log.
 
-New sessions default to skin contact OK and Sensor Sensed. Use **Simulate holding bracelet** to demonstrate contact without a valid sweat signal, and **Wear correctly** to restore it. With an older running server, the frontend retains its implicit sensing default; restart the server to enable the new simulation action. Explicit sensor-failure states are preserved.
+New sessions default to skin contact OK and Sensor ready. Use **Simulate holding bracelet** to demonstrate contact without a valid sweat signal, and **Wear correctly** to restore it. With an older running server, the frontend retains its implicit sensing default; restart the server to enable the new simulation action. Explicit sensor-failure states are preserved.
+
+The UI uses **Sensor ready** for sensor availability, independent of alcohol concentration: a valid zero is still a ready sensor. Drink counts are simulated venue records, not measurements or counts inferred by the bracelet.
