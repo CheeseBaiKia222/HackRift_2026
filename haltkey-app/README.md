@@ -37,6 +37,9 @@ haltkey-app/
 │   ├── devices.py     Mock hardware: bracelet, breathalyser, key locker, digital key, exit barrier
 │   ├── models.py      Status enum and plain data types
 │   ├── engine.py      Venue simulation: check-in, lock rules, kiosk, alternatives, JSON views
+│   ├── ml.py          XGBoost features + model loading (rule fallback)
+│   ├── train.py       Generates simulated nights, trains and evaluates the model
+│   ├── ai_model/      Trained model files + metrics.json
 │   ├── seed.py        Five sample guests so the demo opens mid-evening (21:10)
 │   ├── api.py         FastAPI app: background clock + REST endpoints + serves the frontend
 │   └── __main__.py    `python -m haltkey` entry point
@@ -54,7 +57,7 @@ haltkey-app/
 | Bracelet | True BAC from 40 min earlier, smoothed over 12 min, ±0.002 % noise. Returns `None` with no skin contact |
 | Reading lock | Bracelet estimate ≥ limit → car locked |
 | Predictive lock | Estimate ≥ half the limit and (estimate + 20-min trend × 30 min) ≥ limit → car locked |
-| AI nudge (simulated) | Forecast = max(bracelet trend 30 min ahead, drink-log estimate with average body-water ratio). Risk ≥ 50% shows the guest a "Heads up" card offering a ride before any lock. Stand-in for the planned XGBoost model |
+| AI nudge | XGBoost model (see **AI risk forecast** below) predicts the chance of being over the limit in 30 min. Risk ≥ 50% shows the guest a "Heads up" card offering a ride before any lock. Falls back to a hand-written rule if the model or xgboost is missing |
 | Sensor checks | Both simulated skin contact and a separate sweat-signal input are required. Missing either pauses readings and retains the last value. This does not verify wrist placement or identity. |
 | Bracelet break | Removal pauses sensing and holds the last displayed reading, labelled stale. Rewearing resumes the current simulated estimate; missing history is not filled in. Vehicle stays in custody. |
 | Tamper | Broken clasp → session voided, staff-witnessed breath test required; rewearing blocked |
@@ -62,6 +65,42 @@ haltkey-app/
 | Alternatives | Ride home, designated driver (must pass own breath test), or overnight parking |
 
 Breath readings are also shown in µg/100 ml breath (0.08 % BAC ≈ 35 µg, Singapore's breath limit).
+
+## AI risk forecast (XGBoost)
+
+The nudge is driven by two XGBoost models in `haltkey/ai_model/`: a classifier for
+**P(over the limit in 30 min)** and a regressor for **BAC in 30 min**.
+
+- **Inputs** (`haltkey/ml.py`, shared by training and the live app): bracelet reading and
+  trend, sensor state, the venue's drink log (grams, drinks, time since first/last drink),
+  check-in details (weight, sex) and the venue limit. The simulated true BAC is never an input.
+- **Training data** (`haltkey/train.py`): 2,000 simulated guest-nights with random weight,
+  sex, arrival and drinking pattern. Trained on 1,600, tested on 400 guests it never saw.
+- **Results on the 400 test guests** (0.08% limit):
+
+| | XGBoost nudge | Hand-written rule nudge | Bracelet lock (no AI) |
+|---|---|---|---|
+| Over-limit guests warned 10+ min early | **88%** | 77% | 9% |
+| Median warning before passing the limit | **18 min** | 16 min | 32 min *late* |
+| False alarms (never passed the limit) | **14%** | 29% | 21% |
+| AUC | **0.987** | 0.967 | — |
+
+Charts for slides: `docs/ai/warning_comparison.png`, `docs/ai/feature_importance.png`,
+`docs/ai/example_night.png`.
+
+Retrain (about 15 s on a laptop CPU, no GPU needed):
+
+```
+pip install -r requirements-dev.txt
+python -m haltkey.train
+```
+
+**Mac:** XGBoost needs OpenMP: `brew install libomp`. Without it the app still runs and
+uses the hand-written rule (the nudge card then says "Rule-based forecast").
+
+**Limitation:** all training data is simulated from a physiology model, so the model learns
+the simulator, not real people. These numbers show the pipeline works; real-world accuracy
+needs retraining on real pilot data.
 
 ## API
 

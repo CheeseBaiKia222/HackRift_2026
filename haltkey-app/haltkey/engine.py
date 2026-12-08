@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import math
 import random
 from typing import Optional
 
 from . import config
+from . import ml
 from .devices import Breathalyser, TransdermalBracelet, VehicleAccess, make_access
 from .models import STUCK, Alert, Drink, Event, HistPoint, KioskState, Status
 from .physiology import Body, minutes_until_below
@@ -65,8 +65,10 @@ class Guest:
 
 
 class Venue:
-    def __init__(self, name: str = "Quayside Social", seed: Optional[int] = None) -> None:
+    def __init__(self, name: str = "Quayside Social", seed: Optional[int] = None,
+                 use_model: bool = True) -> None:
         self.name = name
+        self.model = ml.load_model() if use_model else None
         self.t = 0
         self.limit = config.DEFAULT_LIMIT_PCT
         self.predictive = True
@@ -171,25 +173,15 @@ class Venue:
 
     # -- early-warning nudge ----------------------------------------------
     def forecast(self, g: Guest) -> tuple[float, float]:
-        """Forecast BAC at the horizon and the chance it is over the limit.
+        """Forecast BAC 30 min ahead and the chance it is over the limit.
 
-        Demo stand-in for the planned XGBoost model. It combines the two signals the
-        venue really has: the bracelet trend and the venue's own drink log (with a
-        population-average body-water ratio, not the guest's true physiology).
+        Uses the trained XGBoost model (haltkey/ai_model) when it is available, and the
+        original hand-written rule otherwise, so the demo never breaks.
         """
-        horizon = config.PREDICT_HORIZON_MIN
-        reading = g.bracelet.estimate if g.bracelet.estimate is not None else (g.bracelet.last_reading or 0.0)
-        trend = reading + max(0.0, g.slope(self.t)) * horizon
-        served = [d for d in g.drinks if d.served]
-        log_est = 0.0
-        if served:
-            grams = sum(d.grams for d in served)
-            hours = (self.t + horizon - min(d.t for d in served)) / 60
-            log_est = max(0.0, grams / (config.FORECAST_R * g.body.weight_kg * 10)
-                          - config.ELIMINATION_PCT_PER_HOUR * hours)
-        forecast = max(trend, log_est)
-        risk = 1 / (1 + math.exp(-(forecast / self.limit - 0.9) * 10))
-        return forecast, risk
+        if self.model is not None:
+            return self.model.predict(ml.guest_features(g, self.t, self.limit))
+        forecast = ml.rule_forecast(g, self.t)
+        return forecast, ml.rule_risk(forecast, self.limit)
 
     def _update_nudge(self, g: Guest) -> None:
         g.forecast_pct, g.risk = self.forecast(g)
@@ -389,6 +381,7 @@ class Venue:
         return {
             "venue": self.name, "t": self.t, "start_minute": config.START_MINUTE_OF_DAY,
             "limit": self.limit, "predictive": self.predictive,
+            "forecast_model": self._model_info(),
             "drinks": {k: {"grams": v[0], "label": v[1]} for k, v in config.DRINKS.items()},
             "kpis": {
                 "active": count(Status.MONITORING, Status.LOCKED, Status.VOIDED),
@@ -435,6 +428,13 @@ class Venue:
         }
 
     # -- internals -------------------------------------------------------
+    def _model_info(self) -> dict:
+        if self.model is None:
+            return {"kind": "rule"}
+        info = self.model.info
+        return {"kind": "xgboost", "training_nights": info.get("training_nights"),
+                "auc": info.get("xgboost", {}).get("auc")}
+
     def _tamper(self, g: Guest, kind: str) -> None:
         if kind == "remove":
             g.bracelet.remove()
