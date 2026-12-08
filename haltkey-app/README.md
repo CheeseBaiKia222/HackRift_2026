@@ -39,6 +39,7 @@ haltkey-app/
 │   ├── engine.py      Venue simulation: check-in, lock rules, kiosk, alternatives, JSON views
 │   ├── ml.py          XGBoost features + model loading (rule fallback)
 │   ├── train.py       Generates simulated nights, trains and evaluates the model
+│   ├── vision.py      YOLO11 car park processing (annotated video + events)
 │   ├── ai_model/      Trained model files + metrics.json
 │   ├── seed.py        Five sample guests so the demo opens mid-evening (21:10)
 │   ├── api.py         FastAPI app: background clock + REST endpoints + serves the frontend
@@ -102,6 +103,39 @@ uses the hand-written rule (the nudge card then says "Rule-based forecast").
 the simulator, not real people. These numbers show the pipeline works; real-world accuracy
 needs retraining on real pilot data.
 
+## AI car park camera (YOLO11)
+
+Camera 03 in the **CCTV** tab plays car park footage processed by **YOLO11s + ByteTrack**:
+people and cars are detected and tracked in every frame, and anyone who stands at the
+**watched car** is flagged.
+
+- **Processing** (`haltkey/vision.py`, run once before the demo, about 15 s on a Mac's GPU):
+  pre-trained YOLO11s (COCO, no training) tracks people and cars. The watched car is picked
+  automatically: a parked car that stays fully in view, barely moves and has the most people
+  near it. An *approach* = a tracked person's feet inside that car's box (slightly enlarged)
+  for 8+ frames in a row. The car box itself is the bay, so it still works when the view shifts.
+- **Outputs:** `static/CCTV/Carpark_CCTV_ai.mp4` (annotated, H.264) and
+  `static/CCTV/carpark_events.json` (approach times and person track IDs).
+- **In the app:** pick whose car is the watched one (defaults to a held car). As the video
+  plays, each approach calls `POST /api/cctv/approach`. If that car is held (locked, voided,
+  ride home, designated driver, overnight), security gets a **"Person at locked car"** alert;
+  otherwise the approach is only logged.
+
+On the demo clip: about 16 people and 8 cars per frame; 4 approaches at the watched car.
+
+Re-run:
+
+```
+pip install -r requirements-vision.txt
+python -m haltkey.vision
+```
+
+**What is real and what is staged:** detection, tracking and the approach rule are real
+YOLO11 output on the footage. Linking the car on camera to a guest is chosen in the app, and
+plates come from check-in, not from the video. The footage is recorded and replayed in sync,
+not a live feed. **Licence:** `ultralytics` (YOLO11) is AGPL-3.0; a commercial product would
+need an Ultralytics licence or another detector.
+
 ## API
 
 | Method | Path | Body |
@@ -120,6 +154,7 @@ needs retraining on real pilot data.
 | POST | `/api/guests/{id}/kiosk/return` | — |
 | POST | `/api/guests/{id}/kiosk/breath` | — |
 | POST | `/api/guests/{id}/kiosk/driver-test` | — |
+| POST | `/api/cctv/approach` | `{"guest_id": 1, "person_track": 94}` (car park camera saw someone at this car) |
 | POST | `/api/guests/{id}/nudge/snooze` | — (hides the nudge for 20 min) |
 | POST | `/api/guests/{id}/alternative` | `{"choice": "ride\|driver\|overnight"}` |
 | POST | `/api/guests/{id}/ride/cancel` | — |

@@ -1,0 +1,5 @@
+# Only needed to re-run the YOLO11 car park processing (python -m haltkey.vision).
+# The app itself just plays the pre-processed video and does not need these.
+ultralytics>=8.3
+opencv-python>=4.8
+lap>=0.5.12

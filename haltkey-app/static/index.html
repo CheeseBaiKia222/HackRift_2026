@@ -136,11 +136,18 @@
         </video>
       </article>
       <article class="cctv-camera">
-        <div class="row"><h3 id="camera-3">Camera 03 · Car park</h3><span class="small mut">Recorded</span></div>
-        <video data-cctv controls playsinline loop preload="metadata" aria-labelledby="camera-3">
-          <source src="CCTV/Carpark_CCTV.mp4" type="video/mp4">
+        <div class="row"><h3 id="camera-3">Camera 03 · Car park</h3><span class="chip warn">YOLO11 · AI detection</span></div>
+        <video data-cctv id="carparkVideo" controls playsinline loop preload="metadata" aria-labelledby="camera-3">
+          <source src="CCTV/Carpark_CCTV_ai.mp4" type="video/mp4">
           Your browser does not support video playback.
         </video>
+        <div class="watch">
+          <label class="small" for="watchGuest">Watched car on camera belongs to</label>
+          <select id="watchGuest"></select>
+          <p class="small" id="watchStatus" aria-live="polite"></p>
+          <ol class="watch-log small" id="watchLog" aria-label="Car park camera detections"></ol>
+          <p class="small mut">Recorded footage processed by YOLO11s + ByteTrack. Play it to replay detections in sync.</p>
+        </div>
       </article>
     </div>
     <div class="camera-footer"><span>Quayside Social</span><span>Playback pauses when you leave CCTV.</span></div>

@@ -1,0 +1,36 @@
+{
+  "model": "yolo11s",
+  "tracker": "bytetrack",
+  "source": "Carpark_CCTV.mp4",
+  "video": "Carpark_CCTV_ai.mp4",
+  "codec": "avc1",
+  "fps": 24.0,
+  "frames": 295,
+  "duration_s": 12.29,
+  "watched_car_track": 2,
+  "avg_people_per_frame": 15.8,
+  "avg_cars_per_frame": 8.1,
+  "approach_rule": "feet inside enlarged car box for 8+ frames",
+  "events": [
+    {
+      "t": 2.96,
+      "frame": 71,
+      "person_track": 61
+    },
+    {
+      "t": 5.25,
+      "frame": 126,
+      "person_track": 92
+    },
+    {
+      "t": 9.92,
+      "frame": 238,
+      "person_track": 150
+    },
+    {
+      "t": 10.12,
+      "frame": 243,
+      "person_track": 94
+    }
+  ]
+}

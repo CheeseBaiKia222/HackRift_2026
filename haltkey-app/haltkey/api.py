@@ -101,6 +101,11 @@ class SensorSignalIn(BaseModel):
     sensed: bool = Field(strict=True)
 
 
+class CameraApproachIn(BaseModel):
+    guest_id: int
+    person_track: int = Field(ge=0)
+
+
 class AlternativeIn(BaseModel):
     choice: Literal["ride", "driver", "overnight"]
 
@@ -214,6 +219,12 @@ def alternative(gid: int, body: AlternativeIn):
     with sim.lock:
         sim.venue.choose_alternative(gid, body.choice)
     return {"ok": True}
+
+
+@app.post("/api/cctv/approach")
+def cctv_approach(body: CameraApproachIn):
+    with sim.lock:
+        return sim.venue.camera_approach(body.guest_id, body.person_track)
 
 
 @app.post("/api/guests/{gid}/nudge/snooze")
