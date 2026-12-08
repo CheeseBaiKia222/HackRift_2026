@@ -38,6 +38,7 @@ const ST = {monitoring:['Car available at checkout','ok','Monitoring'], locked:[
   voided:['Session voided','bad','Tamper'], released:['Car released','ok','Released'], ride:['Ride home booked','neu','Safe ride'],
   driver:['Designated driver','neu','Driver'], overnight:['Parked overnight','neu','Overnight']};
 const lim = () => S.limit;
+const aiModel = () => S.forecast_model?.kind === 'xgboost';
 const guest = () => S.guests.find(g => g.id === sel) || S.guests[0];
 function band(v) { const L = lim(); return v == null ? ['No contact','bad'] : v < L * .4 ? ['Clear','ok'] : v < L ? ['Caution','warn'] : ['Over limit','bad']; }
 
@@ -71,9 +72,9 @@ function renderPhone() {
   <div><div class="small mut">Hi ${esc(g.name.split(' ')[0])}</div><h3 style="font-size:20px">${esc(g.plate)}</h3></div>
   <div class="car ${c}"><div class="small" style="font-weight:600">${esc(g.access_label)}${g.slot ? ' · slot ' + esc(g.slot) : ''}</div><div class="big">${t}</div><div class="small">${esc(sub)}</div></div>
   ${g.nudge ? `<div class="nudge" role="alert"><div class="nudge-head"><span class="nudge-dot" aria-hidden="true"></span><b>Heads up, ${esc(g.name.split(' ')[0])}</b><span class="nudge-risk">${Math.round(g.risk * 100)}% risk</span></div>
-    <p class="small">Our AI forecast says you're likely to pass the limit within ${g.forecast_horizon_min} min (forecast ${pc(g.forecast_pct)}). Book a ride now and your car stays safely here until tomorrow.</p>
+    <p class="small">${aiModel() ? 'Our AI forecast' : 'Our risk forecast'} says you're likely to pass the limit within ${g.forecast_horizon_min} min (forecast ${pc(g.forecast_pct)}). Book a ride now and your car stays safely here until tomorrow.</p>
     <button class="btn on" data-act="alt" data-v="ride">Book a ride home now</button><button class="btn" data-act="snooze">Remind me in 20 min</button>
-    <p class="small mut">Simulated forecast from bracelet trend and venue drink log. XGBoost model planned.</p></div>` : ''}
+    <p class="small mut">${aiModel() ? `XGBoost model trained on ${Number(S.forecast_model.training_nights).toLocaleString()} simulated guest-nights. Uses bracelet trend, venue drink log and check-in details.` : 'Rule-based forecast (AI model not loaded). Uses bracelet trend and venue drink log.'}</p></div>` : ''}
   <div class="card"><div class="row"><b>Bracelet</b><span class="small ${k.returned ? 'mut' : g.sensor_sensed ? 'ok' : 'warn'}">${k.returned ? 'Returned' : g.skin_contact ? (g.sensor_sensed ? 'Skin contact OK · Sensor ready' : 'Skin contact OK · Sensor not ready') : g.bracelet === 'broken' ? 'Clasp broken' : 'Readings paused'}</span></div>
     ${k.returned ? '' : `<div class="gauge"><i style="left:calc(${pos}% - 2px)"></i></div><div class="row small"><span class="${g.reading_paused ? 'warn' : bc}">${g.reading_paused ? 'Paused' : bn}</span><span class="mut">${g.reading_paused ? 'Last reading ' + pc(v) + (g.reading_at == null ? '' : ' at ' + hm(g.reading_at)) : 'Updates every minute'}</span></div>`}</div>
   ${!k.returned && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' ? `<div class="acts"><p class="small mut">${g.bracelet === 'removed' ? 'Bracelet off. Last reading is held; no measurements are taken during this break.' : !g.sensor_sensed ? 'Sensor not ready. Check the bracelet fit; readings stay paused until wear detection and sensor checks pass.' : 'Need a short break? You can remove the bracelet and wear it again.'} Vehicle access stays in custody until checkout.</p><button class="btn" data-act="${g.bracelet === 'removed' ? 'wear' : 'tamper'}" ${g.bracelet === 'removed' ? '' : 'data-v="remove"'}>${g.bracelet === 'removed' ? 'Wear bracelet again' : 'Take a bracelet break'}</button></div>` : ''}
@@ -110,14 +111,23 @@ function renderKiosk() {
   setHTML($('kiosk'), s1 + s2 + s3);
 }
 
+// Model risk of being over the limit in 30 min. Only meaningful while the bracelet session is live.
+function riskCell(g) {
+  if (g.kiosk.returned || !['monitoring','locked','voided'].includes(g.status) || g.risk == null) return '<span class="mut">—</span>';
+  const r = Math.round(g.risk * 100), cl = g.risk >= .8 ? 'bad' : g.risk >= .5 ? 'warn' : 'ok';
+  const note = g.status !== 'monitoring' ? '' : g.nudge ? ' · nudged' : g.nudge_snooze_until > S.t ? ' · snoozed' : '';
+  return `<span class="chip ${cl}" title="Forecast ${pc(g.forecast_pct)} in ${g.forecast_horizon_min} min">${r}%</span>${note ? `<div class="small mut">${note.slice(3)}</div>` : ''}`;
+}
+
 function renderConsole() {
+  $('riskHead').textContent = aiModel() ? 'AI risk (30 min)' : 'Risk (30 min)';
   const k = S.kpis;
   setHTML($('kpis'), [['Active sessions',k.active,''],['Cars locked',k.locked,'bad'],['Tamper alerts',k.tamper,'bad'],['AI nudges sent',k.nudges ?? 0,'warn'],['Safe rides home',k.safe_rides,'ok'],['Released sober',k.released,'ok']]
     .map(([l, v, cl]) => `<div class="kpi"><div class="small mut">${l}</div><div class="v ${v ? cl : ''}">${v}</div></div>`).join(''));
   setHTML($('rows'), S.guests.map(g => { const [, bc] = band(g.reading), [, cc, lab] = ST[g.status];
     const tr = g.reading_paused ? (g.skin_contact ? 'Paused · sensor not ready' : 'Paused · bracelet off') : g.kiosk.returned || g.reading == null ? '—' : g.slope > .0002 ? '↑ rising' : g.slope < -.0002 ? '↓ falling' : '→ steady';
     return `<tr class="${g.id === sel ? 'sel' : ''}" data-id="${g.id}" tabindex="0" aria-current="${g.id === sel}" aria-label="View ${esc(g.name)}${g.id === sel ? ' (selected)' : ''}"><td data-l="Guest"><b>${esc(g.name)}</b></td><td data-l="Car">${esc(g.plate)}</td><td data-l="Access">${esc(g.access_label)}${g.slot ? ' ' + esc(g.slot) : ''}</td>
-    <td class="num ${g.kiosk.returned ? 'mut' : bc}" data-l="Bracelet">${g.kiosk.returned ? 'returned' : g.reading_paused ? pc(g.reading) + ' (last)' : pc(g.reading)}</td><td data-l="Trend" class="mut">${tr}</td><td data-l="Status"><span class="chip ${cc}">${lab}</span></td></tr>`; }).join(''));
+    <td class="num ${g.kiosk.returned ? 'mut' : bc}" data-l="Bracelet">${g.kiosk.returned ? 'returned' : g.reading_paused ? pc(g.reading) + ' (last)' : pc(g.reading)}</td><td data-l="Trend" class="mut">${tr}</td><td class="num" data-l="${aiModel() ? 'AI risk (30 min)' : 'Risk (30 min)'}">${riskCell(g)}</td><td data-l="Status"><span class="chip ${cc}">${lab}</span></td></tr>`; }).join(''));
   setHTML($('log'), S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join(''));
 }
 

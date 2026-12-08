@@ -1,0 +1,60 @@
+{
+  "training_nights": 1600,
+  "test_nights": 400,
+  "features": [
+    "bracelet_pct",
+    "bracelet_slope_per_hr",
+    "sensor_ok",
+    "grams_served",
+    "grams_last_30",
+    "drinks_served",
+    "min_since_first_drink",
+    "min_since_last_drink",
+    "min_since_check_in",
+    "weight_kg",
+    "female",
+    "limit_pct"
+  ],
+  "horizon_min": 30,
+  "nudge_threshold": 0.5,
+  "data": "simulated (Widmark + 40 min sensor lag)",
+  "xgboost": {
+    "auc": 0.9866,
+    "bac_mae_pct": 0.0118,
+    "warned_before_limit_pct": 100.0,
+    "warned_10min_early_pct": 88.4,
+    "median_lead_min": 18.0,
+    "false_alarm_pct": 13.7
+  },
+  "rule": {
+    "auc": 0.9671,
+    "warned_before_limit_pct": 100.0,
+    "warned_10min_early_pct": 76.7,
+    "median_lead_min": 16.0,
+    "false_alarm_pct": 29.2
+  },
+  "bracelet_lock": {
+    "warned_before_limit_pct": 11.2,
+    "warned_10min_early_pct": 8.6,
+    "median_lead_min": -32.0,
+    "false_alarm_pct": 21.4
+  },
+  "test_counts": {
+    "guests_over_limit": 232,
+    "guests_never_over": 168
+  },
+  "feature_importance": {
+    "bracelet_pct": 0.0582,
+    "bracelet_slope_per_hr": 0.0125,
+    "sensor_ok": 0.0,
+    "grams_served": 0.5502,
+    "grams_last_30": 0.0122,
+    "drinks_served": 0.0669,
+    "min_since_first_drink": 0.0321,
+    "min_since_last_drink": 0.0535,
+    "min_since_check_in": 0.0236,
+    "weight_kg": 0.0737,
+    "female": 0.0273,
+    "limit_pct": 0.0899
+  }
+}
