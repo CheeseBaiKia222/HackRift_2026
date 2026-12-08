@@ -14,14 +14,74 @@ class Element {
 }
 const els=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element(m[1])]));
 const tabs=['operations','patrons','monitoring','cctv'].map(n=>els['tab-'+n]);tabs.forEach(t=>t.attrs['aria-controls']=t.id.replace('tab-','view-'));
-const document={body:{dataset:{audience:'security'}},activeElement:null,getElementById:id=>els[id],createElement:()=>new Element(),querySelectorAll:()=>tabs,querySelector:()=>new Element(),addEventListener(){}};
+const videos=Array.from({length:3},()=>({volume:1,pauses:0,pause(){this.pauses++}}));
+const document={body:{dataset:{audience:'security'}},activeElement:null,getElementById:id=>els[id],createElement:()=>new Element(),querySelectorAll:selector=>selector==='.view-tab'?tabs:selector==='video[data-cctv]'?videos:[],querySelector:()=>new Element(),addEventListener(k,f){((this.handlers??={})[k]??=[]).push(f)}};
 let source=fs.readFileSync(path.join(root,'app.js'),'utf8');
-source=source.replace('refresh(); setInterval(() => { if (!busy) refresh(); }, 500);','globalThis.test={render,renderPatronMaps,mapNodes,selectView,state(s){S=s},location:patronLocation,maps:venueMaps};');
-const context={document,ResizeObserver:class{observe(){}},fetch:()=>new Promise(()=>{})};vm.createContext(context);
+source=source.replace('refresh(); setInterval(() => { if (!busy) refresh(); }, 500);','globalThis.test={act,render,renderPatronMaps,mapNodes,selectView,state(s){S=s},location:patronLocation,maps:venueMaps};');
+let requests=0;
+const context={document,ResizeObserver:class{observe(){}},fetch:()=>{requests++;return new Promise(()=>{})}};vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root,'tracking.js'),'utf8')+'\n'+source,context);
 const makeGuest=id=>({id,name:'Patron '+id,plate:'PLATE '+id,status:'monitoring',bracelet:'on',skin_contact:true,sensor_sensed:true,sweat_detected:true,reading_paused:false,reading:0,slope:0,check_in:0,drinks_served:0,kiosk:{returned:false}});
 const state={guests:[1,2,3,4,5].map(makeGuest),t:70,start_minute:1200,speed:60,limit:.08,predictive:true,drinks:{},events:[],kpis:{}};
 context.test.state(state);context.test.render();
+assert.ok(videos.every(video=>video.volume===.1));
+const pauses=videos[0].pauses;
+context.test.selectView(tabs[3]);assert.equal(videos[0].pauses,pauses);
+context.test.selectView(tabs[2]);assert.ok(videos.every(video=>video.pauses===pauses+1));
+assert.equal((html.match(/<video /g)||[]).length,3);
+for(const filename of ['ClubLvl1.mp4','ClubLvl2.mp4','Carpark_CCTV.mp4']) assert.ok(html.includes('CCTV/'+filename));
+console.log('PASS: three CCTV sources, 10% default volume and pause when leaving CCTV.');
+state.guests[0].status='ride';state.guests[0].ride_eta=90;context.test.render();
+assert.ok(els.phone.innerHTML.includes('Cancel ride booking'));
+assert.ok(els.phone.innerHTML.includes('data-act="cancel-ride"'));
+assert.ok(els.phone.innerHTML.includes('Back to home'));
+const beforeNavigation=requests, bookedEta=state.guests[0].ride_eta;
+context.test.act('guest-home');
+assert.ok(els.phone.innerHTML.includes('Car locked'));
+assert.ok(els.phone.innerHTML.includes('View ride booking'));
+assert.ok(els.phone.innerHTML.includes('Hand keys to a designated driver'));
+assert.ok(els.phone.innerHTML.includes('Park overnight'));
+assert.ok(!els.phone.innerHTML.includes('Back to home'));
+assert.equal(state.guests[0].status,'ride');
+assert.equal(state.guests[0].ride_eta,bookedEta);
+assert.equal(requests,beforeNavigation);
+context.test.render();assert.ok(els.phone.innerHTML.includes('View ride booking'));
+context.test.act('guest-booking');
+assert.ok(els.phone.innerHTML.includes('Back to home'));
+assert.ok(els.phone.innerHTML.includes('Driver arriving'));
+assert.equal(requests,beforeNavigation);
+console.log('PASS: Back to home and View ride booking preserve booking/ETA, survive polling, and send no cancellation request.');
+
+state.guests[0].status='locked';context.test.render();
+assert.ok(!els.phone.innerHTML.includes('Cancel ride booking'));
+assert.ok(els.phone.innerHTML.includes('Book a ride home'));
+assert.ok(els.phone.innerHTML.includes('Park overnight'));
+state.guests[0].status='monitoring';context.test.render();
+
+for(const status of ['driver','overnight']) {
+  state.guests[0].status=status;context.test.render();
+  context.test.act('guest-home');
+  assert.ok(els.phone.innerHTML.includes('data-v="ride"'));
+  assert.ok(els.phone.innerHTML.includes('data-v="driver"'));
+  assert.ok(els.phone.innerHTML.includes('data-v="overnight"'));
+  assert.ok(els.phone.innerHTML.includes('guest-screen-nav'));
+  context.test.act('guest-booking');
+  assert.ok(els.phone.innerHTML.includes('Back to home'));
+  assert.equal(state.guests[0].status,status);
+}
+state.guests[0].status='monitoring';context.test.render();
+console.log('PASS: all three travel choices on saved-plan home screens and consistent navigation for ride, driver and overnight.');
+state.guests[0].status='released';context.test.render();
+assert.ok(els.phone.innerHTML.includes('Back to home'));
+const beforeBack=requests;context.test.act('guest-home');
+assert.equal(state.guests[0].status,'released');assert.equal(requests,beforeBack);
+assert.ok(!els.phone.innerHTML.includes('Back to home'));
+assert.ok(!html.includes('data-back-operations'));
+assert.ok(!html.includes('Back to map'));
+state.guests[0].status='monitoring';context.test.render();
+console.log('PASS: guest home buttons retained; added security back controls removed.');
+
+
 function markers(){return [...context.test.mapNodes.values()].flatMap(n=>n.layer.markers);}
 assert.equal(markers().length,state.guests.length);
 assert.equal(new Set(markers().map(m=>m.dataset.mapGuest)).size,5);

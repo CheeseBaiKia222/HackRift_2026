@@ -106,17 +106,33 @@
 <section id="view-cctv" class="band" role="tabpanel" aria-labelledby="tab-cctv" tabindex="0" hidden>
   <div class="wrap">
     <div class="cctv-heading">
-      <div><h2>CCTV</h2><p>Venue camera footage</p></div>
-      <span class="camera-status">Not connected</span>
+      <div><h2>CCTV</h2><p>Recorded venue footage · select a camera to play.</p></div>
+      <span class="camera-status">3 recorded clips · default volume 10%</span>
     </div>
-    <div class="camera-screen">
-      <div>
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3M3 3l18 18"/></svg>
-        <h3>No camera footage yet</h3>
-        <p>The camera feed has not been connected. Footage will appear here once it is available.</p>
-      </div>
+    <div class="cctv-grid">
+      <article class="cctv-camera">
+        <div class="row"><h3 id="camera-1">Camera 01 · Level 1</h3><span class="small mut">Recorded</span></div>
+        <video data-cctv controls playsinline loop preload="metadata" aria-labelledby="camera-1">
+          <source src="CCTV/ClubLvl1.mp4" type="video/mp4">
+          Your browser does not support video playback.
+        </video>
+      </article>
+      <article class="cctv-camera">
+        <div class="row"><h3 id="camera-2">Camera 02 · Level 2</h3><span class="small mut">Recorded</span></div>
+        <video data-cctv controls playsinline loop preload="metadata" aria-labelledby="camera-2">
+          <source src="CCTV/ClubLvl2.mp4" type="video/mp4">
+          Your browser does not support video playback.
+        </video>
+      </article>
+      <article class="cctv-camera">
+        <div class="row"><h3 id="camera-3">Camera 03 · Car park</h3><span class="small mut">Recorded</span></div>
+        <video data-cctv controls playsinline loop preload="metadata" aria-labelledby="camera-3">
+          <source src="CCTV/Carpark_CCTV.mp4" type="video/mp4">
+          Your browser does not support video playback.
+        </video>
+      </article>
     </div>
-    <div class="camera-footer"><span>Quayside Social</span><span>Camera integration pending · Demo venue</span></div>
+    <div class="camera-footer"><span>Quayside Social</span><span>Playback pauses when you leave CCTV.</span></div>
   </div>
 </section>
 

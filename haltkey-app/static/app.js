@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pc = v => v == null ? '—' : Number(v).toFixed(3) + '%';
 let S = null, H = null, sel = null, busy = false;
+const guestScreens = new Map();
 // Polling may replace a focused control. Keep its identity and restore focus.
 const rendered = new WeakMap();
 function setHTML(el, markup) {
@@ -12,7 +13,9 @@ function setHTML(el, markup) {
   const active = document.activeElement;
   const keys = ['data-act', 'data-v', 'data-id', 'data-monitor-id', 'data-map-guest', 'data-map-select', 'data-patron-map', 'data-lot-guest'];
   const identity = el.contains(active) ? keys.filter(k => active.hasAttribute(k)).map(k => [k, active.getAttribute(k)]) : [];
+  const scrollTop = el.scrollTop;
   el.innerHTML = markup;
+  el.scrollTop = scrollTop;
   rendered.set(el, markup);
   if (identity.length) {
     const replacement = [...el.querySelectorAll('[data-act], [data-id], [data-monitor-id], [data-map-guest], [data-map-select], [data-patron-map], [data-lot-guest]')]
@@ -49,25 +52,34 @@ function normalizeGuest(g) {
 }
 
 function renderPhone() {
-  const g = guest(), [t, c] = ST[g.status], v = g.reading, [bn, bc] = band(v), k = g.kiosk, L = lim();
+  const g = guest();
+  const hasTravelPlan = ['ride','driver','overnight'].includes(g.status);
+  const travelDetails = (hasTravelPlan || g.status === 'released') && guestScreens.get(g.id) !== 'home';
+  const screenStatus = hasTravelPlan && !travelDetails ? (g.bracelet === 'broken' ? 'voided' : 'locked') : g.status;
+  const [t, c] = ST[screenStatus], v = g.reading, [bn, bc] = band(v), k = g.kiosk, L = lim();
   const pos = v == null ? 0 : Math.min(100, v / (L * 1.5) * 100);
   const stuck = ['locked','voided'].includes(g.status) || (k.breath_pct != null && k.breath_pct >= L && g.status === 'monitoring');
   const sub = {monitoring:'Return your bracelet at the kiosk and pass a breath test to collect it.',
-    locked:`${g.why}. Your car stays safe here. Choose a way home below, or retest at the kiosk later.`,
+    locked:hasTravelPlan ? 'Your vehicle stays in custody. Your travel arrangement is saved. View it or choose another option below.' : `${g.why}. Your car stays safe here. Choose a way home below, or retest at the kiosk later.`,
     voided:'The bracelet clasp was broken. Staff will run a witnessed breath test before release.',
     released:`${g.release_msg} at ${hm(g.released_at)}. Drive safe.`,
     ride:`Driver arriving ${g.ride_eta > S.t ? 'in ' + (g.ride_eta - S.t) + ' min' : 'now'}. Your car stays in custody; collect it tomorrow from 07:00 with a sober reading.`,
     driver:'Your nominated driver must pass the kiosk breath test to collect the keys.',
-    overnight:'Car parked overnight. Collect from 07:00 with a sober reading.'}[g.status];
+    overnight:'Car parked overnight. Collect from 07:00 with a sober reading.'}[screenStatus];
   setHTML($('phone'), `<div class="row small mut"><span>${esc(S.venue)}</span><span>${hm(S.t)}</span></div>
+  <div class="guest-screen-nav">${travelDetails ? '<button class="btn" data-act="guest-home">← Back to home</button>' : '<span class="small mut">Home</span>'}</div>
   <div><div class="small mut">Hi ${esc(g.name.split(' ')[0])}</div><h3 style="font-size:20px">${esc(g.plate)}</h3></div>
   <div class="car ${c}"><div class="small" style="font-weight:600">${esc(g.access_label)}${g.slot ? ' · slot ' + esc(g.slot) : ''}</div><div class="big">${t}</div><div class="small">${esc(sub)}</div></div>
   <div class="card"><div class="row"><b>Bracelet</b><span class="small ${k.returned ? 'mut' : g.sensor_sensed ? 'ok' : 'warn'}">${k.returned ? 'Returned' : g.skin_contact ? (g.sensor_sensed ? 'Skin contact OK · Sensor ready' : 'Skin contact OK · Sensor not ready') : g.bracelet === 'broken' ? 'Clasp broken' : 'Readings paused'}</span></div>
     ${k.returned ? '' : `<div class="gauge"><i style="left:calc(${pos}% - 2px)"></i></div><div class="row small"><span class="${g.reading_paused ? 'warn' : bc}">${g.reading_paused ? 'Paused' : bn}</span><span class="mut">${g.reading_paused ? 'Last reading ' + pc(v) + (g.reading_at == null ? '' : ' at ' + hm(g.reading_at)) : 'Updates every minute'}</span></div>`}</div>
   ${!k.returned && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' ? `<div class="acts"><p class="small mut">${g.bracelet === 'removed' ? 'Bracelet off. Last reading is held; no measurements are taken during this break.' : !g.sensor_sensed ? 'Sensor not ready. Check the bracelet fit; readings stay paused until wear detection and sensor checks pass.' : 'Need a short break? You can remove the bracelet and wear it again.'} Vehicle access stays in custody until checkout.</p><button class="btn" data-act="${g.bracelet === 'removed' ? 'wear' : 'tamper'}" ${g.bracelet === 'removed' ? '' : 'data-v="remove"'}>${g.bracelet === 'removed' ? 'Wear bracelet again' : 'Take a bracelet break'}</button></div>` : ''}
   <div class="card small"><div class="row"><span class="mut">Checked in</span><span>${hm(g.check_in)}</span></div><div class="row"><span class="mut">Drinks recorded by venue</span><span>${g.drinks_served}</span></div><p class="small mut">Venue log, not a bracelet measurement.</p></div>
-  ${stuck ? `<div class="acts"><b class="small mut">Get home safely</b>
-   <button class="btn on" data-act="alt" data-v="ride">Book a ride home</button><button class="btn" data-act="alt" data-v="driver">Hand keys to a designated driver</button><button class="btn" data-act="alt" data-v="overnight">Park overnight</button></div>` : ''}`);
+  ${g.status === 'ride' && travelDetails ? `<div class="acts"><button class="btn" data-act="cancel-ride">Cancel ride booking</button><p class="small mut">Cancels this simulated ride. Your vehicle stays in custody.</p></div>` : ''}
+  ${(stuck || hasTravelPlan) && !travelDetails ? `<div class="acts"><b class="small mut">Get home safely</b>
+    ${hasTravelPlan ? '<p class="small mut">Your arrangement is saved. Choosing a different option replaces it.</p>' : ''}
+    <button class="btn on" data-act="${g.status === 'ride' ? 'guest-booking' : 'alt'}" data-v="ride">${g.status === 'ride' ? 'View ride booking' : 'Book a ride home'}</button>
+    <button class="btn" data-act="${g.status === 'driver' ? 'guest-booking' : 'alt'}" data-v="driver">${g.status === 'driver' ? 'View designated driver' : 'Hand keys to a designated driver'}</button>
+    <button class="btn" data-act="${g.status === 'overnight' ? 'guest-booking' : 'alt'}" data-v="overnight">${g.status === 'overnight' ? 'View overnight parking' : 'Park overnight'}</button></div>` : ''}`);
 }
 
 function renderSim() {
@@ -171,12 +183,18 @@ async function refresh() {
 }
 
 async function act(a, v) {
+  if (a === 'guest-home' || a === 'guest-booking') {
+    guestScreens.set(guest().id, a === 'guest-home' ? 'home' : 'booking');
+    renderPhone();
+    $('phone').scrollTop = 0;
+    return;
+  }
   if (busy) return; busy = true;
   const g = guest(), G = `/guests/${g.id}`;
   try {
     if (a === 'speed') await api('/clock', {speed: +v});
     if (a === 'skip') await api('/clock/skip', {minutes: 30});
-    if (a === 'reset') await api('/reset', {});
+    if (a === 'reset') { await api('/reset', {}); guestScreens.clear(); }
     if (a === 'drink') await api(G + '/drinks', {kind: v});
     if (a === 'signal') await api(G + '/bracelet/signal', {sensed: v === 'on'});
     if (a === 'wear') await api(G + '/bracelet/wear', {});
@@ -184,8 +202,13 @@ async function act(a, v) {
     if (a === 'return') await api(G + '/kiosk/return', {});
     if (a === 'breath') await api(G + '/kiosk/breath', {});
     if (a === 'drvtest') await api(G + '/kiosk/driver-test', {});
-    if (a === 'alt') await api(G + '/alternative', {choice: v});
+    if (a === 'cancel-ride') { await api(G + '/ride/cancel', {}); guestScreens.delete(g.id); }
+    if (a === 'alt') {
+      await api(G + '/alternative', {choice: v});
+      guestScreens.set(g.id, 'booking');
+    }
     await refresh();
+    if (a === 'alt' || a === 'cancel-ride') $('phone').scrollTop = 0;
   } catch (e) { toast(e.message); }
   busy = false;
 }
@@ -217,8 +240,12 @@ $('demoGuest').addEventListener('change', () => {
   refresh();
 });
 
+const cctvVideos = [...document.querySelectorAll('video[data-cctv]')];
+for (const video of cctvVideos) video.volume = .1;
+
 const viewTabs = [...document.querySelectorAll('.view-tab')];
 function selectView(tab) {
+  if (tab.id !== 'tab-cctv') for (const video of cctvVideos) video.pause();
   for (const item of viewTabs) {
     const selected = item === tab;
     item.setAttribute('aria-selected', String(selected));

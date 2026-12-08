@@ -212,6 +212,13 @@ def alternative(gid: int, body: AlternativeIn):
     return {"ok": True}
 
 
+@app.post("/api/guests/{gid}/ride/cancel")
+def cancel_ride(gid: int):
+    with sim.lock:
+        sim.venue.cancel_ride(gid)
+    return {"ok": True}
+
+
 if not STATIC_DIR.is_dir():
     raise RuntimeError(f"Missing static folder: {STATIC_DIR}")
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

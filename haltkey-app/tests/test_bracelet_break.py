@@ -177,3 +177,17 @@ class BraceletApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(sim.venue._guest_json(sim.venue.get(1))['sensor_sensed'])
         self.assertEqual((await self.request('/api/guests/1/bracelet/signal', {'sensed': 'yes'}))[0], 422)
         self.assertEqual((await self.request('/api/guests/999/bracelet/signal', {'sensed': True}))[0], 404)
+
+    async def test_http_cancel_ride(self):
+        from haltkey.api import sim
+        sim.reset()
+        sim.speed = 0
+        g = sim.venue.get(1)
+        g.status = Status.LOCKED
+        self.assertEqual((await self.request('/api/guests/1/ride/cancel'))[0], 400)
+        self.assertEqual((await self.request('/api/guests/1/alternative', {'choice':'ride'}))[0], 200)
+        self.assertEqual((await self.request('/api/guests/1/ride/cancel'))[0], 200)
+        self.assertEqual(g.status, Status.LOCKED)
+        self.assertIsNone(g.ride_eta)
+        self.assertTrue(g.access.locked)
+        self.assertEqual((await self.request('/api/guests/999/ride/cancel'))[0], 404)

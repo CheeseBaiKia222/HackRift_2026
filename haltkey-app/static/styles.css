@@ -330,3 +330,20 @@ button.parking-lot:hover { outline: 2px solid #102c22; outline-offset: 1px; }
 .parking-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 16px 0; }
 .parking-summary > span { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
 .parking-summary img { width: 14px; height: 14px; }
+
+.cctv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.cctv-camera { padding: 16px; background: var(--pan); border: 1px solid var(--line); border-radius: 12px; }
+.cctv-camera h3 { font-size: 15px; }
+.cctv-camera video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 6px; margin-top: 14px; }
+@media (max-width: 1000px) { .cctv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .cctv-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Every guest screen uses the same phone viewport; only its contents scroll. */
+body[data-audience=guest] .phone { height: 780px; display: flex; flex-direction: column; }
+.phone .notch { flex-shrink: 0; }
+.phone .scr { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.phone .scr > * { flex-shrink: 0; }
+.guest-screen-nav { height: 44px; display: flex; align-items: center; }
+.guest-screen-nav .btn { width: 100%; }
+.phone .car { min-height: 170px; }
+@media (max-width: 480px) { body[data-audience=guest] .phone { height: 85svh; min-height: 540px; max-height: 780px; } }

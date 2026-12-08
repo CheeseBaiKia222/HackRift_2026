@@ -33,6 +33,7 @@ class Guest:
         self.released_at: Optional[int] = None
         self.released_to_driver = False
         self.ride_eta: Optional[int] = None
+        self.ride_previous_status: Optional[Status] = None
         self.last_reading_at: Optional[int] = None
         self.parking_bay: Optional[str] = None
 
@@ -232,10 +233,20 @@ class Venue:
 
     def choose_alternative(self, gid: int, choice: str) -> None:
         g = self.get(gid)
+        if choice not in ("ride", "driver", "overnight"):
+            raise ValueError("choice must be ride, driver or overnight")
+        if g.status in (Status.RIDE, Status.DRIVER, Status.OVERNIGHT):
+            if g.status.value == choice:
+                raise ValueError("This travel option is already selected")
+            if g.status == Status.RIDE:
+                self.cancel_ride(gid)
+            else:
+                g.status = Status.VOIDED if not g.bracelet.clasp_intact else Status.LOCKED
         failed_breath = g.kiosk.breath_pct is not None and g.kiosk.breath_pct >= self.limit
         if g.status not in STUCK and not (failed_breath and g.status == Status.MONITORING):
             raise ValueError("Alternatives are offered only when the car is locked")
         if choice == "ride":
+            g.ride_previous_status = g.status
             g.status, g.ride_eta = Status.RIDE, self.t + config.RIDE_ETA_MIN
             self._log(g, "Ride booked through ride-hail partner. Car held in custody overnight.", "ok")
         elif choice == "driver":
@@ -246,6 +257,17 @@ class Venue:
             self._log(g, "Overnight parking booked. Collect from 07:00 with sober reading.", "ok")
         else:
             raise ValueError("choice must be ride, driver or overnight")
+
+    def cancel_ride(self, gid: int) -> None:
+        g = self.get(gid)
+        if g.status != Status.RIDE:
+            raise ValueError("No booked ride to cancel")
+        g.status = g.ride_previous_status or Status.LOCKED
+        g.ride_previous_status = None
+        g.ride_eta = None
+        g.access.lock()
+        self._apply_rules(g)
+        self._log(g, "Simulated ride cancelled. Choose another way home; vehicle remains in custody.")
 
     def driver_breath_test(self, gid: int, driver_bac: float = 0.0) -> dict:
         g = self.get(gid)
