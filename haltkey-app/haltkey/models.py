@@ -45,6 +45,20 @@ class Event:
 
 
 @dataclass
+class Alert:
+    id: int
+    t: int
+    guest_id: int
+    kind: str                   # "lock", "tamper", "breath", "driver" or "checkin"
+    team: str                   # "security" or "bar"
+    title: str
+    msg: str
+    ack_by: Optional[str] = None    # staff member who is responding
+    ack_at: Optional[int] = None
+    closed_at: Optional[int] = None  # set when the car is released
+
+
+@dataclass
 class KioskState:
     returned: bool = False
     damaged: bool = False

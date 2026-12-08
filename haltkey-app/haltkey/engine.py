@@ -8,7 +8,7 @@ from typing import Optional
 
 from . import config
 from .devices import Breathalyser, TransdermalBracelet, VehicleAccess, make_access
-from .models import STUCK, Drink, Event, HistPoint, KioskState, Status
+from .models import STUCK, Alert, Drink, Event, HistPoint, KioskState, Status
 from .physiology import Body, minutes_until_below
 
 
@@ -72,6 +72,7 @@ class Venue:
         self.predictive = True
         self.guests: dict[int, Guest] = {}
         self.events: list[Event] = []
+        self.alerts: dict[int, Alert] = {}
         self.rng = random.Random(seed)
         self.breathalyser = Breathalyser()
         self._next_id = 1
@@ -149,6 +150,8 @@ class Venue:
             g.why = "Bracelet clasp broken — staff review required"
             what = "clasp broken" if g.bracelet.condition == "broken" else "removed"
             self._log(g, f"Tamper alert: bracelet {what}. Session voided, car locked.", "bad")
+            self._alert(g, "tamper", "security", f"Bracelet broken: {g.name}",
+                        f"{g.plate} is locked. Find the guest and run a witnessed breath test.")
             return
         if g.status != Status.MONITORING or not g.bracelet.sensor_sensed:
             return
@@ -276,6 +279,10 @@ class Venue:
             return {"passed": True, "bac_pct": res.bac_pct, "breath_ug": res.breath_ug}
         if g.status == Status.MONITORING:
             g.status, g.why = Status.LOCKED, "Kiosk breath test over limit"
+        self._alert_bar(g)
+        self._alert(g, "breath", "security", f"Failed breath test: {g.name}",
+                    f"Breath {res.bac_pct:.3f}% (limit {self.limit:.3f}%). "
+                    f"Keep {g.plate} locked and help them get home.")
         self._log(g, f"{witnessed}{res.bac_pct:.3f}% — over limit. Vehicle stays locked.", "bad")
         return {"passed": False, "bac_pct": res.bac_pct, "breath_ug": res.breath_ug,
                 "retest_in_min": minutes_until_below(res.bac_pct, self.limit)}
@@ -329,11 +336,46 @@ class Venue:
         res = self.breathalyser.measure(driver_bac, self.rng)
         if res.bac_pct >= self.limit:
             self._log(g, f"Driver breath {res.bac_pct:.3f}% — over limit. Keys withheld.", "bad")
+            self._alert(g, "driver", "security", f"Driver failed breath test: {g.name}",
+                        f"Do not hand over {g.plate}. Offer a ride home or overnight parking.")
             return {"passed": False, "bac_pct": res.bac_pct}
         g.released_to_driver = True
         msg = self._release(g)
         self._log(g, f"Driver breath {res.bac_pct:.3f}% — pass. {msg} to designated driver.", "ok")
         return {"passed": True, "bac_pct": res.bac_pct}
+
+    # -- staff alerts ----------------------------------------------------
+    def acknowledge_alert(self, aid: int, staff_id: str) -> None:
+        a = self.alerts[aid]
+        staff = next((s for s in config.STAFF if s["id"] == staff_id), None)
+        if staff is None:
+            raise ValueError("Unknown staff member")
+        if staff["team"] not in ("all", a.team):
+            raise ValueError(f"This alert is for the {a.team} team")
+        if a.closed_at is not None:
+            raise ValueError("Alert is already closed")
+        if a.ack_by:
+            raise ValueError(f"{a.ack_by} is already responding")
+        a.ack_by, a.ack_at = staff["name"], self.t
+        self._log(self.get(a.guest_id), f"{a.ack_by} is responding to the {a.team} alert.", "ok")
+
+    def _alert(self, g: Guest, kind: str, team: str, title: str, msg: str) -> None:
+        # A repeat of an alert nobody has claimed yet updates it instead of piling up.
+        for a in self.alerts.values():
+            if (a.guest_id, a.kind, a.team) == (g.id, kind, team) and not a.ack_by and a.closed_at is None:
+                a.t, a.msg = self.t, msg
+                return
+        aid = len(self.alerts) + 1
+        self.alerts[aid] = Alert(aid, self.t, g.id, kind, team, title, msg)
+
+    def _alert_bar(self, g: Guest) -> None:
+        """Tell the bar once per guest, whichever check locks or holds the car first."""
+        if any(a.guest_id == g.id and a.team == "bar" for a in self.alerts.values()):
+            return
+        # The limit is about driving, so this is a heads-up, not an order to stop serving.
+        self._alert(g, "checkin", "bar", f"Check in with {g.name}",
+                    "Their car is locked, so they won't be driving. Fine to keep serving if they seem OK. "
+                    "Offer water and ask how they're getting home.")
 
     # -- read models for the API -----------------------------------------
     def get(self, gid: int) -> Guest:
@@ -358,6 +400,8 @@ class Venue:
             },
             "guests": [self._guest_json(g) for g in gs],
             "events": [e.__dict__ for e in self.events[-40:]][::-1],
+            "alerts": [a.__dict__ for a in sorted(self.alerts.values(), key=lambda a: (a.t, a.id), reverse=True)],
+            "staff": config.STAFF,
         }
 
     def history(self, gid: int) -> dict:
@@ -404,9 +448,15 @@ class Venue:
         g.status, g.why = Status.LOCKED, why
         g.access.lock()
         self._log(g, msg, "bad")
+        self._alert(g, "lock", "security", f"Car locked: {g.name}",
+                    f"{why}. Hold {g.plate} and help them plan a way home.")
+        self._alert_bar(g)
 
     def _release(self, g: Guest) -> str:
         g.status, g.released_at = Status.RELEASED, self.t
+        for a in self.alerts.values():
+            if a.guest_id == g.id and a.closed_at is None:
+                a.closed_at = self.t
         g.parking_bay = None  # Demo: vehicle release includes departure from its bay.
         return g.access.release()
 

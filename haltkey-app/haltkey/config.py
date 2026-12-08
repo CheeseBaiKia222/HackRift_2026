@@ -39,6 +39,14 @@ DRINKS = {
 # Alternatives offered when a car stays locked.
 RIDE_ETA_MIN = 8
 
+# Made-up staff who can receive alerts. Team "all" sees every alert.
+STAFF = (
+    {"id": "manager", "name": "Duty manager", "team": "all"},
+    {"id": "aisha", "name": "Aisha", "team": "security"},
+    {"id": "ben", "name": "Ben", "team": "security"},
+    {"id": "chloe", "name": "Chloe", "team": "bar"},
+)
+
 # Standard car bays shown on the supplied demo car park plan.
 PARKING_BAYS = tuple(f"{row}{number:02d}" for row, count in (("A", 18), ("B", 18), ("C", 18), ("D", 18), ("E", 18), ("F", 16)) for number in range(1, count + 1))
 
