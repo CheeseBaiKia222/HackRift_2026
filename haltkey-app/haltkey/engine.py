@@ -34,6 +34,7 @@ class Guest:
         self.released_to_driver = False
         self.ride_eta: Optional[int] = None
         self.last_reading_at: Optional[int] = None
+        self.parking_bay: Optional[str] = None
 
     # -- history helpers -------------------------------------------------
     def point_at(self, t: int) -> Optional[HistPoint]:
@@ -75,6 +76,10 @@ class Venue:
         name = name.strip()
         if not name:
             raise ValueError("Name is required")
+        occupied = {g.parking_bay for g in self.guests.values() if g.parking_bay}
+        parking_bay = next((bay for bay in config.PARKING_BAYS if bay not in occupied), None)
+        if parking_bay is None:
+            raise ValueError("Car park is full")
         plate = plate or self._random_plate()
         if access_kind == "locker":
             if slot is None:
@@ -84,6 +89,7 @@ class Venue:
         g = Guest(self._next_id, name[:40], plate, weight_kg, sex,
                   make_access(access_kind, plate, slot), self.t if at is None else at)
         self._next_id += 1
+        g.parking_bay = parking_bay
         g.access.lock()  # venue holds the car from check-in
         self.guests[g.id] = g
         self._log(g, f"Checked in. Bracelet {g.bracelet.serial} issued; "
@@ -286,7 +292,7 @@ class Venue:
     def _guest_json(self, g: Guest) -> dict:
         last = g.latest
         return {
-            "id": g.id, "name": g.name, "plate": g.plate,
+            "id": g.id, "name": g.name, "plate": g.plate, "parking_bay": g.parking_bay,
             "access": g.access.kind, "access_label": g.access.label, "slot": g.access.slot,
             "status": g.status.value, "why": g.why, "check_in": g.check_in,
             "bracelet": g.bracelet.condition, "skin_contact": g.bracelet.skin_contact,
@@ -321,6 +327,7 @@ class Venue:
 
     def _release(self, g: Guest) -> str:
         g.status, g.released_at = Status.RELEASED, self.t
+        g.parking_bay = None  # Demo: vehicle release includes departure from its bay.
         return g.access.release()
 
     def _drink(self, kind: str) -> tuple[int, str]:

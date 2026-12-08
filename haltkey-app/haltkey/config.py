@@ -38,3 +38,6 @@ DRINKS = {
 
 # Alternatives offered when a car stays locked.
 RIDE_ETA_MIN = 8
+
+# Standard car bays shown on the supplied demo car park plan.
+PARKING_BAYS = tuple(f"{row}{number:02d}" for row, count in (("A", 18), ("B", 18), ("C", 18), ("D", 18), ("E", 18), ("F", 16)) for number in range(1, count + 1))

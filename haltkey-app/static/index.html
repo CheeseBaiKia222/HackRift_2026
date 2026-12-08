@@ -30,7 +30,8 @@
 <nav class="view-nav security-only" aria-label="Venue sections">
   <div class="wrap view-tabs" role="tablist" aria-label="Venue sections">
     <button class="view-tab" id="tab-operations" role="tab" aria-selected="true" aria-controls="view-operations" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Operations</button>
-    <button class="view-tab" id="tab-monitoring" role="tab" aria-selected="false" aria-controls="view-monitoring" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Monitoring</button>
+    <button class="view-tab" id="tab-patrons" role="tab" aria-selected="false" aria-controls="view-patrons" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Patron list</button>
+    <button class="view-tab" id="tab-monitoring" role="tab" aria-selected="false" aria-controls="view-monitoring" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="5" r="3"/><path d="M12 10v6m-7-3 7-3 7 3m-7 3-4 6m4-6 4 6" stroke-linecap="round" stroke-linejoin="round"/></svg>Monitoring</button>
     <button class="view-tab" id="tab-cctv" role="tab" aria-selected="false" aria-controls="view-cctv" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>CCTV</button>
   </div>
 </nav>
@@ -119,10 +120,10 @@
   </div>
 </section>
 
-<section id="view-monitoring" class="band" role="tabpanel" aria-labelledby="tab-monitoring" tabindex="0" hidden>
+<section id="view-patrons" class="band" role="tabpanel" aria-labelledby="tab-patrons" tabindex="0" hidden>
   <div class="wrap">
     <div class="cctv-heading">
-      <div><h2>Patron monitoring</h2><p>Bracelet readings, vehicle custody and recorded session activity. Demo data.</p></div>
+      <div><h2>Patron list</h2><p>Bracelet readings, vehicle custody and recorded session activity. Demo data.</p></div>
       <span class="camera-status" id="monitorUpdated">Waiting for data</span>
     </div>
     <div class="monitor-tools">
@@ -133,14 +134,43 @@
     <div class="scroll">
       <table class="monitor-table">
         <caption class="small mut" style="text-align:left;padding-bottom:12px">Session activity reflects recorded system actions; camera-based activity detection is not connected.</caption>
-        <thead><tr><th>Patron / vehicle</th><th>Bracelet</th><th>Venue-recorded drinks</th><th>Status</th><th>Session activity</th><th>Details</th></tr></thead>
-        <tbody id="monitorRows"><tr><td colspan="6">Waiting for patron data…</td></tr></tbody>
+        <thead><tr><th>Patron</th><th>Vehicle plate</th><th>Map location</th><th>Bracelet</th><th>Venue-recorded drinks</th><th>Status</th><th>Session activity</th><th>Details</th></tr></thead>
+        <tbody id="monitorRows"><tr><td colspan="8">Waiting for patron data…</td></tr></tbody>
       </table>
     </div>
     <div class="monitor-events"><h3>Recent venue activity</h3><ul class="log" id="monitorLog"><li>Waiting for events…</li></ul></div>
   </div>
 </section>
 
+<section id="view-monitoring" class="band" role="tabpanel" aria-labelledby="tab-monitoring" tabindex="0" hidden>
+  <div class="wrap">
+    <div class="cctv-heading">
+      <div><h2>Patron monitoring</h2><p>Simulated movement · one circle per patron in the Patron list.</p></div>
+      <span class="camera-status" id="mapTotal">Waiting for patron data</span>
+    </div>
+    <div class="map-toolbar">
+      <div class="map-switch" id="mapSwitch" role="group" aria-label="Select venue map"></div>
+      <button class="btn" id="mapPause" aria-pressed="false">Pause demo</button>
+      <span class="small mut" id="mapTime"></span>
+    </div>
+    <div class="map-legend small"><span><i class="map-dot clear"></i>Monitoring</span><span><i class="map-dot alert"></i>Locked / tamper</span><span><i class="map-dot caution"></i>Reading paused</span><span><i class="map-dot neutral"></i>Other session status</span></div>
+    <div id="venueMapPanels"></div>
+    <div class="map-patron" id="mapPatron"></div>
+  </div>
+</section>
+
+<dialog id="patronDialog" class="patron-dialog" aria-labelledby="patronDialogName">
+  <div class="patron-dialog-card">
+    <header class="patron-dialog-header">
+      <div><p class="small mut" id="patronDialogContext">Patron details · simulated data</p><h2 id="patronDialogName"></h2></div>
+      <button class="btn" id="patronDialogClose" type="button" autofocus>Close</button>
+    </header>
+    <div id="patronDialogBody"></div>
+    <footer class="patron-dialog-footer" id="patronDialogFooter"><button class="btn on" id="patronDialogOperations" type="button">Open in Operations</button></footer>
+  </div>
+</dialog>
+
+<script src="tracking.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

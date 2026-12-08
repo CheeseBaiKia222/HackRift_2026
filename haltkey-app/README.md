@@ -98,3 +98,13 @@ State is in memory and resets on restart. A pilot would add a database, staff lo
 New sessions default to skin contact OK and Sensor ready. Use **Simulate holding bracelet** to demonstrate contact without a valid sweat signal, and **Wear correctly** to restore it. With an older running server, the frontend retains its implicit sensing default; restart the server to enable the new simulation action. Explicit sensor-failure states are preserved.
 
 The UI uses **Sensor ready** for sensor availability, independent of alcohol concentration: a valid zero is still a ready sensor. Drink counts are simulated venue records, not measurements or counts inferred by the bracelet.
+
+## Monitoring map demo
+
+The Monitoring tab displays Level 1, Level 2 and car park floor plans with named moving patron circles. All circles and per-map counts come from the same guest records as Patron list: each patron appears on exactly one map. Map assignments are deterministic demo assignments, and movement follows predefined routes using the simulation clock. No real location or camera tracking is performed. Pause demo freezes movement and the shared simulation; Resume demo runs at 60×. Patron list location buttons open the corresponding map. New check-ins automatically add a circle.
+
+Run the map checks with `node tests/test_monitoring_maps.cjs`.
+
+## Car park states
+
+The standard spaces A01–E18 and F01–F16 use the provided LotAssets: grey occupied, red locked, green free. Each checked-in vehicle receives a unique bay; alcohol/predictive/tamper locks turn its bay red. Ride-home, designated-driver-pending and overnight choices retain the occupied locked bay. In this conceptual demo, successful vehicle release also represents departure and frees the bay for another check-in. Occupied bay buttons open patron details. Accessible/EV/motorcycle spaces are not allocated by this demo. Restart the Python server to enable authoritative bay assignment; older APIs use a display-only fallback.

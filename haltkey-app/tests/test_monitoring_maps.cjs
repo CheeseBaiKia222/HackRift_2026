@@ -1,0 +1,98 @@
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), assert = require('node:assert/strict');
+const root = path.join(__dirname, '../static');
+const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
+class Element {
+  constructor(id='') {this.id=id;this.value='';this.hidden=false;this.attrs={};this.handlers={};this.style={};this.dataset={};this.children=[];this.clientWidth=0;this._html='';this.markers=[];}
+  showModal(){this.open=true}
+  close(){this.open=false;for(const handler of this.handlers.close??[])handler()}
+  contains(){return false} focus(){} setAttribute(k,v){this.attrs[k]=v} getAttribute(k){return this.attrs[k]}
+  addEventListener(k,f){(this.handlers[k]??=[]).push(f)} append(el){this.children.push(el)}
+  set innerHTML(value){this._html=value;this.markers=[...value.matchAll(/data-map-guest="(\d+)"/g)].map(m=>{const e=new Element();e.dataset.mapGuest=m[1];return e;});}
+  get innerHTML(){return this._html}
+  querySelector(selector){return (this.queries??={})[selector]??=new Element();}
+  querySelectorAll(selector){return selector==='[data-map-guest]'?this.markers:[];}
+}
+const els=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element(m[1])]));
+const tabs=['operations','patrons','monitoring','cctv'].map(n=>els['tab-'+n]);tabs.forEach(t=>t.attrs['aria-controls']=t.id.replace('tab-','view-'));
+const document={body:{dataset:{audience:'security'}},activeElement:null,getElementById:id=>els[id],createElement:()=>new Element(),querySelectorAll:()=>tabs,querySelector:()=>new Element(),addEventListener(){}};
+let source=fs.readFileSync(path.join(root,'app.js'),'utf8');
+source=source.replace('refresh(); setInterval(() => { if (!busy) refresh(); }, 500);','globalThis.test={render,renderPatronMaps,mapNodes,selectView,state(s){S=s},location:patronLocation,maps:venueMaps};');
+const context={document,ResizeObserver:class{observe(){}},fetch:()=>new Promise(()=>{})};vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(root,'tracking.js'),'utf8')+'\n'+source,context);
+const makeGuest=id=>({id,name:'Patron '+id,plate:'PLATE '+id,status:'monitoring',bracelet:'on',skin_contact:true,sensor_sensed:true,sweat_detected:true,reading_paused:false,reading:0,slope:0,check_in:0,drinks_served:0,kiosk:{returned:false}});
+const state={guests:[1,2,3,4,5].map(makeGuest),t:70,start_minute:1200,speed:60,limit:.08,predictive:true,drinks:{},events:[],kpis:{}};
+context.test.state(state);context.test.render();
+function markers(){return [...context.test.mapNodes.values()].flatMap(n=>n.layer.markers);}
+assert.equal(markers().length,state.guests.length);
+assert.equal(new Set(markers().map(m=>m.dataset.mapGuest)).size,5);
+assert.ok(els.mapTotal.textContent.includes('5 circles'));
+assert.ok(els.monitorRows.innerHTML.includes('data-patron-map="5"'));
+assert.deepEqual([...context.test.mapNodes.values()].map(n=>n.layer.markers.length),[2,2,1]);
+const marker=markers()[0], before={...marker.style};state.t+=1;context.test.render();
+assert.equal(markers()[0],marker);assert.notDeepEqual(marker.style,before);
+state.speed=0;const paused={...marker.style};context.test.render();assert.deepEqual(marker.style,paused);
+assert.equal(els.mapPause.textContent,'Resume demo');
+state.guests.push(makeGuest(6));context.test.render();assert.equal(markers().length,6);
+state.guests=state.guests.filter(g=>g.id!==2);context.test.render();assert.equal(markers().length,5);
+assert.ok(!markers().some(m=>m.dataset.mapGuest==='2'));
+state.guests[0].name='<script>';context.test.render();assert.ok(context.test.mapNodes.get('level1').layer.innerHTML.includes('&lt;script&gt;'));
+for(let t=0;t<1000;t+=3){for(const g of state.guests){const p=context.test.location(g,t);assert.ok(p.x>=0&&p.x<=100&&p.y>=0&&p.y<=100);if(p.map.id==='level2')assert.ok(!(p.x>30&&p.x<70&&p.y>27&&p.y<58),'Marker entered Level 2 void');}}
+const mapButton={dataset:{patronMap:'3'}};for(const handler of els.monitorRows.handlers.click)handler({target:{closest:s=>s==='[data-patron-map]'?mapButton:null}});
+assert.equal(els['view-monitoring'].hidden,false);assert.equal(context.test.mapNodes.get('carpark').section.hidden,false);
+
+const dotEvent={target:{closest:()=>({dataset:{mapGuest:'3'}})}};
+for(const handler of els.venueMapPanels.handlers.click)handler(dotEvent);
+assert.equal(els.patronDialog.open,true);
+assert.equal(els.patronDialogName.textContent,'Patron 3');
+assert.ok(els.patronDialogBody.innerHTML.includes('0.000%'));
+assert.ok(els.patronDialogBody.innerHTML.includes('Sensor ready'));
+assert.ok(els.patronDialogBody.innerHTML.includes('Car park'));
+const selected=state.guests.find(g=>g.id===3);
+selected.reading_paused=true;selected.skin_contact=false;selected.bracelet='removed';selected.reading=.07;selected.reading_at=80;
+state.t=90;context.test.render();
+assert.ok(els.patronDialogBody.innerHTML.includes('Last reading · paused'));
+assert.ok(els.patronDialogBody.innerHTML.includes('Off wrist'));
+selected.status='locked';selected.why='<script>Locked</script>';context.test.render();
+assert.ok(els.patronDialogBody.innerHTML.includes('&lt;script&gt;Locked'));
+for(const handler of els.patronDialogClose.handlers.click)handler();
+assert.equal(els.patronDialog.open,false);
+const closedBody=els.patronDialogBody.innerHTML;state.t+=1;context.test.render();assert.equal(els.patronDialogBody.innerHTML,closedBody);
+for(const handler of els.venueMapPanels.handlers.click)handler(dotEvent);
+for(const handler of els.patronDialogOperations.handlers.click)handler();
+assert.equal(els.patronDialog.open,false);assert.equal(els['view-operations'].hidden,false);
+for(const handler of els.venueMapPanels.handlers.click)handler(dotEvent);
+for(const handler of els.patronDialog.handlers.click)handler({target:els.patronDialog});
+assert.equal(els.patronDialog.open,false);
+for(const handler of els.venueMapPanels.handlers.click)handler(dotEvent);
+state.guests=state.guests.filter(g=>g.id!==3);context.test.renderPatronMaps();assert.equal(els.patronDialog.open,false);
+console.log('PASS: dot opens correct live patron dialog, zero reading, paused state, escaped alert reason, close/backdrop, Operations link, and removed-patron dismissal.');
+
+
+assert.ok(context.test.mapNodes.get('carpark').lots.innerHTML.includes('lot_in_use.png'));
+assert.ok(context.test.mapNodes.get('carpark').lots.innerHTML.includes('lot_open.png'));
+assert.ok(context.test.mapNodes.get('carpark').lots.innerHTML.includes('car_icon.png'));
+state.guests[0].status='locked';context.test.render();
+assert.ok(context.test.mapNodes.get('carpark').lots.innerHTML.includes('lot_locked.png'));
+const lotEvent={target:{closest:selector=>selector==='[data-lot-guest]'?{dataset:{lotGuest:'1'}}:null}};
+for(const handler of els.venueMapPanels.handlers.click)handler(lotEvent);
+assert.equal(els.patronDialog.open,true);
+assert.ok(els.patronDialogBody.innerHTML.includes('A01'));
+assert.equal((els.patronDialogBody.innerHTML.match(/<dt>/g)||[]).length,4);
+assert.ok(els.patronDialogBody.innerHTML.includes('<dt>Owner</dt>'));
+assert.ok(els.patronDialogBody.innerHTML.includes('Car park'));
+assert.ok(!els.patronDialogBody.innerHTML.includes('Bracelet estimate'));
+assert.equal(els.patronDialogFooter.hidden,true);
+for(const handler of els.patronDialogClose.handlers.click)handler();
+const patronEvent={target:{closest:selector=>selector==='[data-map-guest]'?{dataset:{mapGuest:'1'}}:null}};
+for(const handler of els.venueMapPanels.handlers.click)handler(patronEvent);
+assert.ok(els.patronDialogBody.innerHTML.includes('Bracelet estimate'));
+assert.equal(els.patronDialogFooter.hidden,false);
+for(const handler of els.patronDialogClose.handlers.click)handler();
+state.guests[0].status='released';context.test.render();
+assert.ok(!context.test.mapNodes.get('carpark').lots.innerHTML.includes('data-lot-guest="1"'));
+console.log('PASS: parking assets rendered, live lock shading, parked-car popup and car removal after release.');
+
+state.guests=[];context.test.renderPatronMaps();assert.equal(markers().length,0);
+assert.ok(els.mapTotal.textContent.includes('0 circles'));
+assert.ok(els.mapPatron.innerHTML.includes('No patrons'));
+console.log('PASS: one marker per patron; map counts; check-ins/removals; movement/pause; stable marker nodes; escaped names; Level 2 void avoidance; patron-to-map navigation; empty maps.');

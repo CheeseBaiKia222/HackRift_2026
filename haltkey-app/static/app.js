@@ -10,12 +10,12 @@ const rendered = new WeakMap();
 function setHTML(el, markup) {
   if (rendered.get(el) === markup) return;
   const active = document.activeElement;
-  const keys = ['data-act', 'data-v', 'data-id', 'data-monitor-id'];
+  const keys = ['data-act', 'data-v', 'data-id', 'data-monitor-id', 'data-map-guest', 'data-map-select', 'data-patron-map', 'data-lot-guest'];
   const identity = el.contains(active) ? keys.filter(k => active.hasAttribute(k)).map(k => [k, active.getAttribute(k)]) : [];
   el.innerHTML = markup;
   rendered.set(el, markup);
   if (identity.length) {
-    const replacement = [...el.querySelectorAll('[data-act], [data-id], [data-monitor-id]')]
+    const replacement = [...el.querySelectorAll('[data-act], [data-id], [data-monitor-id], [data-map-guest], [data-map-select], [data-patron-map], [data-lot-guest]')]
       .find(node => identity.every(([key, value]) => node.getAttribute(key) === value));
     if (replacement && !replacement.disabled) replacement.focus({preventScroll: true});
   }
@@ -125,11 +125,13 @@ function renderMonitoring() {
       g.status === 'locked' ? (g.why || 'Vehicle release blocked') : 'Bracelet monitoring active; vehicle in custody';
     const contact = g.kiosk.returned ? 'Returned' : g.reading_paused ? pc(g.reading) + ' (last reading)' : pc(g.reading);
     const trend = g.reading_paused ? (g.skin_contact ? 'Paused · sensor not ready' : 'Paused · bracelet off') : g.kiosk.returned || g.reading == null ? '' : g.slope > .0002 ? 'Rising' : g.slope < -.0002 ? 'Falling' : 'Steady';
-    return `<tr><td data-l="Patron / vehicle"><b>${esc(g.name)}</b><div class="small mut">${esc(g.plate)} · checked in ${hm(g.check_in)}</div></td>
+    return `<tr><td data-l="Patron"><b>${esc(g.name)}</b><div class="small mut">Checked in ${hm(g.check_in)}</div></td>
+      <td data-l="Vehicle plate">${esc(g.plate)}</td>
+      <td data-l="Map location"><button class="btn" data-patron-map="${g.id}" aria-label="Locate ${esc(g.name)} on map">${patronLocation(g, S.t).map.name}</button></td>
       <td data-l="Bracelet">${esc(contact)}<div class="small mut">${trend}</div></td><td data-l="Venue-recorded drinks">${g.drinks_served}</td>
       <td data-l="Status"><span class="chip ${color}">${label}</span></td><td class="activity" data-l="Activity">${esc(activity)}</td>
       <td data-l="Details"><button class="btn" data-monitor-id="${g.id}" aria-label="View ${esc(g.name)} in Operations">View patron</button></td></tr>`;
-  }).join('') || '<tr><td colspan="6" class="mut">No patrons match your search.</td></tr>');
+  }).join('') || '<tr><td colspan="8" class="mut">No patrons match your search.</td></tr>');
   setHTML($('monitorLog'), S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join('') || '<li>No recorded activity yet.</li>');
 }
 
@@ -158,7 +160,7 @@ function render() {
   setHTML($('demoGuest'), S.guests.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join(''));
   $('demoGuest').value = String(sel);
   $('clock').textContent = hm(S.t); $('limit').value = String(S.limit); $('pred').checked = S.predictive;
-  renderSpeeds(); renderPhone(); renderSim(); renderKiosk(); renderConsole(); renderMonitoring(); drawChart();
+  renderSpeeds(); renderPhone(); renderSim(); renderKiosk(); renderConsole(); renderMonitoring(); renderPatronMaps(); drawChart();
 }
 function toast(msg) { const el = $('err'); el.textContent = msg; el.hidden = !msg; }
 
@@ -251,6 +253,150 @@ $('monitorRows').addEventListener('click', e => {
   selectView($('tab-operations'));
   $('tab-operations').focus();
   refresh();
+});
+
+let dialogPatronId = null;
+let dialogFromParking = false;
+let selectedMap = venueMaps[0].id;
+const mapNodes = new Map();
+for (const map of venueMaps) {
+  const section = document.createElement('section');
+  section.className = 'map-panel';
+  section.setAttribute('aria-label', map.name + ' patron map');
+  section.hidden = map.id !== selectedMap;
+  section.innerHTML = `<div class="row map-heading"><h3>${map.name}</h3><span class="small mut" data-map-count></span></div><div class="map-scroll"><div class="map-frame ${map.id === 'carpark' ? 'carpark-frame' : ''}"><img src="${map.image}" alt="${map.name} venue floor plan">${map.id === 'carpark' ? '<div class="parking-lots" aria-label="Car parking spaces"></div>' : ''}<div class="map-markers" aria-label="Patron positions"></div></div></div>${map.id === 'carpark' ? '<div class="parking-summary" aria-label="Parking occupancy"></div>' : ''}`;
+  $('venueMapPanels').append(section);
+  mapNodes.set(map.id, {section, layer: section.querySelector('.map-markers'), count: section.querySelector('[data-map-count]'), lots: map.id === 'carpark' ? section.querySelector('.parking-lots') : null, parkingSummary: map.id === 'carpark' ? section.querySelector('.parking-summary') : null});
+}
+
+function renderPatronMaps() {
+  if (!S) return;
+  const locations = S.guests.map(g => ({guest: g, ...patronLocation(g, S.t)}));
+  $('mapTotal').textContent = `${S.guests.length} patrons · ${S.guests.length} circles across all maps`;
+  $('mapTime').textContent = `Simulation time ${hm(S.t)}`;
+  $('mapPause').textContent = S.speed === 0 ? 'Resume demo' : 'Pause demo';
+  $('mapPause').setAttribute('aria-pressed', String(S.speed === 0));
+  setHTML($('mapSwitch'), venueMaps.map(map => `<button class="btn" data-map-select="${map.id}" aria-pressed="${map.id === selectedMap}">${map.name} <span class="map-count">${locations.filter(p => p.map.id === map.id).length}</span></button>`).join(''));
+  for (const map of venueMaps) {
+    const patrons = locations.filter(p => p.map.id === map.id);
+    const nodes = mapNodes.get(map.id);
+    nodes.section.hidden = map.id !== selectedMap;
+    nodes.count.textContent = `${patrons.length} patrons`;
+    setHTML(nodes.layer, patrons.map(({guest: g}) => {
+      const color = ['locked','voided'].includes(g.status) ? 'alert' : g.reading_paused ? 'caution' : g.status === 'monitoring' ? 'clear' : 'neutral';
+      return `<button class="patron-marker ${color}" data-map-guest="${g.id}" aria-haspopup="dialog" aria-controls="patronDialog" aria-pressed="${g.id === sel}" aria-label="${esc(g.name)}, ${esc(map.name)}, ${ST[g.status][2]}"><span class="marker-label">${esc(g.name)}</span></button>`;
+    }).join(''));
+    for (const marker of nodes.layer.querySelectorAll('[data-map-guest]')) {
+      const position = patrons.find(p => p.guest.id === +marker.dataset.mapGuest);
+      marker.style.left = position.x.toFixed(3) + '%';
+      marker.style.top = position.y.toFixed(3) + '%';
+    }
+  }
+  renderParkingLots();
+  const g = guest();
+  setHTML($('mapPatron'), g ? `<div><b>${esc(g.name)}</b><p class="small mut">${patronLocation(g, S.t).map.name} · ${esc(g.plate)} · ${ST[g.status][2]}${g.reading_paused ? ' · reading paused' : ''}</p></div><button class="btn" data-monitor-id="${g.id}">Open patron in Operations</button>` : '<p class="mut">No patrons checked in yet.</p>');
+  renderPatronDialog();
+}
+
+$('mapSwitch').addEventListener('click', e => {
+  const button = e.target.closest('[data-map-select]');
+  if (!button) return;
+  selectedMap = button.dataset.mapSelect;
+  renderPatronMaps();
+});
+$('venueMapPanels').addEventListener('click', e => {
+  const marker = e.target.closest('[data-map-guest]') || e.target.closest('[data-lot-guest]');
+  if (!marker) return;
+  sel = +(marker.dataset.mapGuest || marker.dataset.lotGuest);
+  dialogPatronId = sel;
+  dialogFromParking = Boolean(marker.dataset.lotGuest);
+  H = null;
+  render();
+  $('patronDialog').showModal();
+  refresh();
+});
+$('mapPause').addEventListener('click', () => act('speed', S.speed === 0 ? 60 : 0));
+$('monitorRows').addEventListener('click', e => {
+  const button = e.target.closest('[data-patron-map]');
+  if (!button) return;
+  sel = +button.dataset.patronMap;
+  H = null;
+  selectedMap = patronLocation(guest(), S.t).map.id;
+  render();
+  selectView($('tab-monitoring'));
+  $('tab-monitoring').focus();
+  refresh();
+});
+$('mapPatron').addEventListener('click', e => {
+  const button = e.target.closest('[data-monitor-id]');
+  if (!button) return;
+  selectView($('tab-operations'));
+  $('tab-operations').focus();
+});
+
+function renderParkingLots() {
+  const nodes = mapNodes.get('carpark');
+  const lots = parkingLots(S.guests);
+  const names = {open:'Free', in_use:'Occupied', locked:'Locked'};
+  setHTML(nodes.lots, lots.map(lot => {
+    const label = `${lot.id} · ${names[lot.state]}` + (lot.guest ? ` · ${lot.guest.plate} · ${lot.guest.name}` : ' · no vehicle');
+    const tag = lot.guest ? 'button' : 'div';
+    return `<${tag} class="parking-lot" style="left:${lot.x}%;top:${lot.y}%;width:${lot.width}%;height:${lot.height}%" title="${esc(label)}" ${lot.guest ? `data-lot-guest="${lot.guest.id}" aria-haspopup="dialog" aria-controls="patronDialog"` : 'role="img"'} aria-label="${esc(label)}"><img class="lot-shade" src="monitoring/LotAssets/lot_${lot.state}.png" alt="">${lot.guest ? '<img class="lot-car" src="monitoring/LotAssets/car_icon.png" alt="">' : ''}<span class="lot-label">${lot.id}</span></${tag}>`;
+  }).join(''));
+  const counts = Object.fromEntries(Object.keys(names).map(state => [state, lots.filter(lot => lot.state === state).length]));
+  setHTML(nodes.parkingSummary, Object.entries(names).map(([state,name]) => `<span><img src="monitoring/LotAssets/lot_${state}.png" alt="">${name}: <b>${counts[state]}</b></span>`).join('') + '<span class="small mut">Release frees the space in this demo. Click a parked car for patron details.</span>');
+}
+
+function renderPatronDialog() {
+  if (dialogPatronId === null || !S) return;
+  const g = S.guests.find(patron => patron.id === dialogPatronId);
+  if (!g) {
+    $('patronDialog').close();
+    dialogPatronId = null;
+    return;
+  }
+  $('patronDialogName').textContent = dialogFromParking ? 'Vehicle details' : g.name;
+  $('patronDialogContext').textContent = dialogFromParking ? 'Car park · simulated data' : 'Patron details · simulated data';
+  $('patronDialogFooter').hidden = dialogFromParking;
+  const bay = parkingLots(S.guests).find(lot => lot.guest?.id === g.id)?.id || (g.status === 'released' ? 'Free · vehicle departed' : 'No mapped space');
+  if (dialogFromParking) {
+    const details = [['Map location', 'Car park'], ['Vehicle', g.plate], ['Parking bay', bay], ['Owner', g.name]];
+    setHTML($('patronDialogBody'), `<dl class="patron-facts">${details.map(([label,value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`);
+    return;
+  }
+  const [, color, status] = ST[g.status];
+  const reading = g.reading == null ? 'No reading yet' : pc(g.reading);
+  const readingNote = g.kiosk.returned ? 'Last reading · bracelet returned' : g.reading_paused ? 'Last reading · paused' : 'Current bracelet estimate';
+  const trend = g.kiosk.returned || g.reading_paused || g.reading == null ? 'Not available' : g.slope > .0002 ? 'Rising' : g.slope < -.0002 ? 'Falling' : 'Steady';
+  const bracelet = g.kiosk.returned ? 'Returned' : g.bracelet === 'broken' ? 'Clasp broken' : !g.skin_contact ? 'Off wrist · readings paused' : g.sensor_sensed ? 'Skin contact OK · Sensor ready' : 'Skin contact OK · Sensor not ready';
+  const breath = g.kiosk.breath_pct == null ? 'Not taken' : pc(g.kiosk.breath_pct) + ' at ' + hm(g.kiosk.breath_t);
+  const items = [
+    ['Map location', patronLocation(g, S.t).map.name + ' · simulated'],
+    ['Vehicle', g.plate],
+    ['Parking bay', bay],
+    ['Bracelet estimate', reading + ' · ' + readingNote + (g.reading_at == null ? '' : ' at ' + hm(g.reading_at))],
+    ['Alcohol trend', trend],
+    ['Bracelet checks', bracelet],
+    ['Vehicle access', (g.access_label || g.access || 'Venue custody') + (g.slot ? ' · slot ' + g.slot : '') + (g.status === 'released' ? ' · released' : ' · held by venue')],
+    ['Checked in', hm(g.check_in)],
+    ['Drinks recorded by venue', String(g.drinks_served)],
+    ['Checkout breath test', breath],
+    ['Release limit', pc(S.limit)],
+  ];
+  setHTML($('patronDialogBody'), `<div class="popup-status"><span class="chip ${color}">${status}</span><span class="small mut">Updated at simulation time ${hm(S.t)}</span></div>
+    ${g.why && ['locked','voided'].includes(g.status) ? `<p class="popup-reason">${esc(g.why)}</p>` : ''}
+    <dl class="patron-facts">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+    <p class="small mut popup-note">Bracelet estimates and map positions are simulated. Drink counts are venue records. Vehicle release still requires the checkout process.</p>`);
+}
+$('patronDialogClose').addEventListener('click', () => $('patronDialog').close());
+$('patronDialog').addEventListener('close', () => { dialogPatronId = null; });
+$('patronDialog').addEventListener('click', e => {
+  if (e.target === $('patronDialog')) $('patronDialog').close();
+});
+$('patronDialogOperations').addEventListener('click', () => {
+  $('patronDialog').close();
+  selectView($('tab-operations'));
+  $('tab-operations').focus();
 });
 
 refresh(); setInterval(() => { if (!busy) refresh(); }, 500);
