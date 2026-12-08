@@ -237,7 +237,7 @@ function render() {
   setHTML($('demoGuest'), S.guests.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join(''));
   $('demoGuest').value = String(sel);
   $('clock').textContent = hm(S.t); $('limit').value = String(S.limit); $('pred').checked = S.predictive;
-  renderSpeeds(); renderPhone(); renderSim(); renderKiosk(); renderConsole(); renderMonitoring(); renderPatronMaps(); renderAlerts(); drawChart();
+  renderSpeeds(); renderPhone(); renderSim(); renderKiosk(); renderConsole(); renderMonitoring(); renderPatronMaps(); renderAlerts(); renderWatch(); drawChart();
 }
 function toast(msg) { const el = $('err'); el.textContent = msg; el.hidden = !msg; }
 
@@ -309,6 +309,48 @@ $('demoGuest').addEventListener('change', () => {
   if (S) render();
   refresh();
 });
+
+// Car park camera: replay YOLO11 approach events (static/CCTV/carpark_events.json) in sync with the video.
+const HELD = ['locked','voided','ride','driver','overnight'];
+let carEvents = [], watchGid = null, watchPinned = false, lastVideoT = 0;   // pinned once staff pick a car
+const firedTracks = new Set(), watchLog = [];
+fetch('CCTV/carpark_events.json').then(r => r.json()).then(j => { carEvents = j.events || []; }).catch(() => {});
+function renderWatch() {
+  if (!S) return;
+  const options = S.guests.filter(g => g.status !== 'released');
+  // Follow the first held car until staff choose one; fall back if the chosen car leaves.
+  if (!watchPinned || !options.some(g => g.id === watchGid)) {
+    const auto = (options.find(g => HELD.includes(g.status)) || options.find(g => g.id === watchGid) || options[0])?.id ?? null;
+    if (auto !== watchGid) firedTracks.clear();
+    watchGid = auto;
+    if (!options.some(g => g.id === watchGid)) watchPinned = false;
+  }
+  setHTML($('watchGuest'), options.map(g => `<option value="${g.id}">${esc(g.name)} · ${esc(g.plate)}</option>`).join(''));
+  if (watchGid != null) $('watchGuest').value = String(watchGid);
+  const g = S.guests.find(x => x.id === watchGid);
+  setHTML($('watchStatus'), !g ? '<span class="mut">No car in custody.</span>' : HELD.includes(g.status) ?
+    `<span class="chip bad">${esc(ST[g.status][2])}</span> Car held: anyone at it alerts security.` :
+    `<span class="chip ok">${esc(ST[g.status][2])}</span> In custody until checkout: approaches are logged only.`);
+  setHTML($('watchLog'), watchLog.slice(0, 5).map(e => `<li class="${e.alert ? 'bad' : ''}"><span class="mut">${e.at}</span> Person #${e.track} at watched car · ${e.alert ? 'alert sent to security' : 'logged, car not locked'}</li>`).join('') ||
+    '<li class="mut">No detections yet. Play the video.</li>');
+}
+async function cameraApproach(e) {
+  if (watchGid == null) return;
+  try {
+    const r = await api('/cctv/approach', {guest_id: watchGid, person_track: e.person_track});
+    watchLog.unshift({at: `0:${String(Math.floor(e.t)).padStart(2, '0')}`, track: e.person_track, alert: r.alert});
+    await refresh();
+  } catch (err) { toast(err.message); }
+}
+$('carparkVideo').addEventListener('timeupdate', () => {
+  const t = $('carparkVideo').currentTime;
+  if (t < lastVideoT) firedTracks.clear();        // looped or rewound: replay detections
+  for (const e of carEvents) if (e.t > lastVideoT && e.t <= t && !firedTracks.has(e.person_track)) {
+    firedTracks.add(e.person_track); cameraApproach(e);
+  }
+  lastVideoT = t;
+});
+$('watchGuest').addEventListener('change', () => { watchGid = +$('watchGuest').value; watchPinned = true; firedTracks.clear(); renderWatch(); });
 
 const cctvVideos = [...document.querySelectorAll('video[data-cctv]')];
 for (const video of cctvVideos) video.volume = .1;

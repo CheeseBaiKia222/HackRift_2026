@@ -336,6 +336,29 @@ class Venue:
         self._log(g, f"Driver breath {res.bac_pct:.3f}% — pass. {msg} to designated driver.", "ok")
         return {"passed": True, "bac_pct": res.bac_pct}
 
+    # -- car park camera (YOLO11) ----------------------------------------
+    HELD = (Status.LOCKED, Status.VOIDED, Status.RIDE, Status.DRIVER, Status.OVERNIGHT)
+
+    def camera_approach(self, gid: int, person_track: int) -> dict:
+        """The car park camera saw someone at this guest's car (see haltkey/vision.py).
+
+        Alerts security only when the car is being held, so the owner may be trying to
+        drive after the system said no. Otherwise it is logged and nothing more.
+        """
+        g = self.get(gid)
+        where = f"{g.plate}" + (f" (bay {g.parking_bay})" if g.parking_bay else "")
+        if g.status == Status.RELEASED:
+            raise ValueError("Car has already been released")
+        if g.status in self.HELD:
+            reason = g.why or g.status.value
+            self._log(g, f"Car park camera: person #{person_track} at held car {where}.", "bad")
+            self._alert(g, "camera", "security", f"Person at locked car: {g.name}",
+                        f"Car park camera (YOLO11) sees someone at {where}. The car is held ({reason}). "
+                        "Check it isn't the owner trying to drive, and offer the ride home.")
+            return {"alert": True, "status": g.status.value}
+        self._log(g, f"Car park camera: person #{person_track} at {where}. Car still in custody until checkout; no alert.")
+        return {"alert": False, "status": g.status.value}
+
     # -- staff alerts ----------------------------------------------------
     def acknowledge_alert(self, aid: int, staff_id: str) -> None:
         a = self.alerts[aid]

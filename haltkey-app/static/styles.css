@@ -377,3 +377,11 @@ body[data-audience=guest] .phone { height: 780px; display: flex; flex-direction:
 .alert-x { width: 44px; height: 36px; margin-right: -12px; border: 0; border-radius: 8px; background: none; font-size: 22px; line-height: 1; }
 .alert-x:hover { background: #fff2; }
 @media (max-width: 760px), (max-height: 700px) { .alert-pop ~ .alert-pop { display: none; } }
+
+/* Car park camera (YOLO11) watch panel */
+.watch { display: grid; gap: 8px; margin-top: 12px; }
+.watch select { width: 100%; }
+.watch p { margin: 0; }
+.watch .chip { margin-right: 6px; }
+.watch-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.watch-log li.bad { color: var(--coral); }
