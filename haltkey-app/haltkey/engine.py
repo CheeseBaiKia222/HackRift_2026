@@ -135,7 +135,7 @@ class Venue:
             what = "clasp broken" if g.bracelet.condition == "broken" else "removed"
             self._log(g, f"Tamper alert: bracelet {what}. Session voided, car locked.", "bad")
             return
-        if g.status != Status.MONITORING or not g.bracelet.skin_contact:
+        if g.status != Status.MONITORING or not g.bracelet.sensor_sensed:
             return
         est = g.bracelet.estimate
         if est is None:
@@ -172,14 +172,26 @@ class Venue:
         if g.kiosk.returned or g.status not in (Status.MONITORING, Status.LOCKED):
             raise ValueError("Bracelet can only be worn again in an active session")
         g.bracelet.wear()
+        self._resume_reading(g)
+        self._log(g, "Bracelet worn again. Readings require skin contact and a sweat signal; checkout breath test still required.")
+
+    def set_sensor_signal(self, gid: int, sensed: bool) -> None:
+        g = self.get(gid)
+        if g.kiosk.returned or g.status not in (Status.MONITORING, Status.LOCKED):
+            raise ValueError("Sensor signal can only be changed in an active session")
+        g.bracelet.sweat_detected = sensed
+        self._resume_reading(g)
+        self._log(g, "Simulated sweat signal " + ("detected." if sensed else "lost. Readings paused; last reading retained."))
+
+    def _resume_reading(self, g: Guest) -> None:
         lagged = g.point_at(self.t - config.SENSOR_LAG_MIN)
-        # Resume with the current simulated sensor input; missing measurements stay missing.
+        # Both simulated inputs must be valid; missing measurements stay missing.
         reading = g.bracelet.sample(lagged.bac if lagged else 0.0, self.rng)
-        g.last_reading_at = self.t
-        if g.latest and g.latest.t == self.t and g.latest.reading is None:
-            g.latest.reading, g.latest.estimate = reading, g.bracelet.estimate
+        if reading is not None:
+            g.last_reading_at = self.t
+            if g.latest and g.latest.t == self.t and g.latest.reading is None:
+                g.latest.reading, g.latest.estimate = reading, g.bracelet.estimate
         self._apply_rules(g)
-        self._log(g, "Bracelet worn again. Current estimate resumed; checkout breath test still required.")
 
     def return_bracelet(self, gid: int) -> None:
         g = self.get(gid)
@@ -280,7 +292,9 @@ class Venue:
             "bracelet": g.bracelet.condition, "skin_contact": g.bracelet.skin_contact,
             "reading": None if g.bracelet.last_reading is None else round(g.bracelet.last_reading, 4),
             "reading_at": g.last_reading_at,
-            "reading_paused": not g.bracelet.skin_contact and not g.kiosk.returned,
+            "reading_paused": not g.bracelet.sensor_sensed and not g.kiosk.returned,
+            "sensor_sensed": g.bracelet.sensor_sensed,
+            "sweat_detected": g.bracelet.sweat_detected,
             "true_bac": None if not last else round(last.bac, 4),
             "slope": g.slope(self.t), "drinks_served": sum(d.served for d in g.drinks),
             "kiosk": g.kiosk.__dict__, "release_msg": g.access.release_message(),

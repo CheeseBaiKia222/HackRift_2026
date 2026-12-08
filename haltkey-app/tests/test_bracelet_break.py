@@ -92,6 +92,46 @@ class BraceletBreakTests(unittest.TestCase):
         self.assertNotEqual(self.g.status, Status.VOIDED)
 
 
+    def test_skin_contact_without_sweat_does_not_update(self):
+        before = self.v._guest_json(self.g)
+        self.v.set_sensor_signal(self.g.id, False)
+        self.v.advance(30)
+        after = self.v._guest_json(self.g)
+        self.assertTrue(after['skin_contact'])
+        self.assertFalse(after['sensor_sensed'])
+        self.assertTrue(after['reading_paused'])
+        self.assertEqual(after['reading'], before['reading'])
+        self.assertEqual(after['reading_at'], before['reading_at'])
+        self.assertIsNone(self.g.latest.reading)
+        self.assertIsNone(self.g.bracelet.estimate)
+        self.assertTrue(self.g.access.locked)
+        self.v.set_sensor_signal(self.g.id, True)
+        self.assertTrue(self.v._guest_json(self.g)['sensor_sensed'])
+        self.assertEqual(self.g.last_reading_at, self.v.t)
+
+    def test_rewear_without_sweat_keeps_reading_frozen(self):
+        self.v.set_sensor_signal(self.g.id, False)
+        before = self.v._guest_json(self.g)
+        self.v.tamper(self.g.id, 'remove')
+        self.v.advance(10)
+        self.v.wear_bracelet(self.g.id)
+        after = self.v._guest_json(self.g)
+        self.assertTrue(after['skin_contact'])
+        self.assertTrue(after['reading_paused'])
+        self.assertEqual(after['reading_at'], before['reading_at'])
+        self.assertEqual(after['reading'], before['reading'])
+
+    def test_sweat_alone_does_not_resume_off_wrist_sensor(self):
+        self.v.tamper(self.g.id, 'remove')
+        self.v.set_sensor_signal(self.g.id, True)
+        self.v.advance(5)
+        self.assertFalse(self.g.bracelet.sensor_sensed)
+        self.assertIsNone(self.g.latest.reading)
+        self.v.return_bracelet(self.g.id)
+        with self.assertRaises(ValueError):
+            self.v.set_sensor_signal(self.g.id, True)
+
+
 class BraceletApiTests(unittest.IsolatedAsyncioTestCase):
     async def request(self, path, body=None):
         from haltkey.api import app
@@ -123,3 +163,17 @@ class BraceletApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.request('/api/guests/999/bracelet/wear'))[0], 404)
         await self.request('/api/guests/1/tamper', {'kind': 'break'})
         self.assertEqual((await self.request('/api/guests/1/bracelet/wear'))[0], 400)
+
+    async def test_http_sensor_signal(self):
+        from haltkey.api import sim
+        sim.reset()
+        sim.speed = 0
+        self.assertEqual((await self.request('/api/guests/1/bracelet/signal', {'sensed': False}))[0], 200)
+        guest = sim.venue._guest_json(sim.venue.get(1))
+        self.assertTrue(guest['skin_contact'])
+        self.assertFalse(guest['sensor_sensed'])
+        self.assertTrue(guest['reading_paused'])
+        self.assertEqual((await self.request('/api/guests/1/bracelet/signal', {'sensed': True}))[0], 200)
+        self.assertTrue(sim.venue._guest_json(sim.venue.get(1))['sensor_sensed'])
+        self.assertEqual((await self.request('/api/guests/1/bracelet/signal', {'sensed': 'yes'}))[0], 422)
+        self.assertEqual((await self.request('/api/guests/999/bracelet/signal', {'sensed': True}))[0], 404)

@@ -54,6 +54,7 @@ haltkey-app/
 | Bracelet | True BAC from 40 min earlier, smoothed over 12 min, ±0.002 % noise. Returns `None` with no skin contact |
 | Reading lock | Bracelet estimate ≥ limit → car locked |
 | Predictive lock | Estimate ≥ half the limit and (estimate + 20-min trend × 30 min) ≥ limit → car locked |
+| Sensor checks | Both simulated skin contact and a separate sweat-signal input are required. Missing either pauses readings and retains the last value. This does not verify wrist placement or identity. |
 | Bracelet break | Removal pauses sensing and holds the last displayed reading, labelled stale. Rewearing resumes the current simulated estimate; missing history is not filled in. Vehicle stays in custody. |
 | Tamper | Broken clasp → session voided, staff-witnessed breath test required; rewearing blocked |
 | Kiosk | Return bracelet → breath test (current BAC, ±0.002 %) → release if under limit |
@@ -73,6 +74,7 @@ Breath readings are also shown in µg/100 ml breath (0.08 % BAC ≈ 35 µg, Sing
 | POST | `/api/settings` | `{"limit": 0.08 \| 0.05 \| 0.03, "predictive": true}` |
 | POST | `/api/guests` | `{"name", "weight_kg", "sex": "male\|female", "access": "locker\|digital\|gate"}` |
 | POST | `/api/guests/{id}/drinks` | `{"kind": "beer\|wine\|shot\|cocktail"}` |
+| POST | `/api/guests/{id}/bracelet/signal` | `{"sensed": true \| false}` (demo input) |
 | POST | `/api/guests/{id}/bracelet/wear` | — |
 | POST | `/api/guests/{id}/tamper` | `{"kind": "remove\|break"}` |
 | POST | `/api/guests/{id}/kiosk/return` | — |
@@ -92,3 +94,5 @@ method names and replace the internals:
 - `KeyLocker` / `DigitalKey` / `ExitBarrier` `.lock()` / `.release()` → locker controller, OEM digital-key API, car park gate controller.
 
 State is in memory and resets on restart. A pilot would add a database, staff login and audit log.
+
+New sessions default to skin contact OK and Sensor Sensed. Use **Simulate holding bracelet** to demonstrate contact without a valid sweat signal, and **Wear correctly** to restore it. With an older running server, the frontend retains its implicit sensing default; restart the server to enable the new simulation action. Explicit sensor-failure states are preserved.

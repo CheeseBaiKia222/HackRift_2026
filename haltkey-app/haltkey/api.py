@@ -97,6 +97,10 @@ class TamperIn(BaseModel):
     kind: Literal["remove", "break"]
 
 
+class SensorSignalIn(BaseModel):
+    sensed: bool = Field(strict=True)
+
+
 class AlternativeIn(BaseModel):
     choice: Literal["ride", "driver", "overnight"]
 
@@ -165,6 +169,13 @@ def drink(gid: int, body: DrinkIn):
 def tamper(gid: int, body: TamperIn):
     with sim.lock:
         sim.venue.tamper(gid, body.kind)
+    return {"ok": True}
+
+
+@app.post("/api/guests/{gid}/bracelet/signal")
+def sensor_signal(gid: int, body: SensorSignalIn):
+    with sim.lock:
+        sim.venue.set_sensor_signal(gid, body.sensed)
     return {"ok": True}
 
 

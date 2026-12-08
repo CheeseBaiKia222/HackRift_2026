@@ -38,6 +38,16 @@ const lim = () => S.limit;
 const guest = () => S.guests.find(g => g.id === sel) || S.guests[0];
 function band(v) { const L = lim(); return v == null ? ['No contact','bad'] : v < L * .4 ? ['Clear','ok'] : v < L ? ['Caution','warn'] : ['Over limit','bad']; }
 
+function normalizeGuest(g) {
+  // Older demo servers implicitly sensed whenever the bracelet had skin contact.
+  const supported = typeof g.sensor_sensed === 'boolean' && typeof g.sweat_detected === 'boolean';
+  const sweat = g.sweat_detected ?? true;
+  const sensed = g.sensor_sensed ?? (g.skin_contact && sweat && !g.kiosk.returned);
+  return {...g, sweat_detected: sweat, sensor_sensed: sensed,
+    reading_paused: g.reading_paused ?? (!sensed && !g.kiosk.returned),
+    sensor_controls_available: supported};
+}
+
 function renderPhone() {
   const g = guest(), [t, c] = ST[g.status], v = g.reading, [bn, bc] = band(v), k = g.kiosk, L = lim();
   const pos = v == null ? 0 : Math.min(100, v / (L * 1.5) * 100);
@@ -52,9 +62,9 @@ function renderPhone() {
   setHTML($('phone'), `<div class="row small mut"><span>${esc(S.venue)}</span><span>${hm(S.t)}</span></div>
   <div><div class="small mut">Hi ${esc(g.name.split(' ')[0])}</div><h3 style="font-size:20px">${esc(g.plate)}</h3></div>
   <div class="car ${c}"><div class="small" style="font-weight:600">${esc(g.access_label)}${g.slot ? ' · slot ' + esc(g.slot) : ''}</div><div class="big">${t}</div><div class="small">${esc(sub)}</div></div>
-  <div class="card"><div class="row"><b>Bracelet</b><span class="small ${k.returned ? 'mut' : g.skin_contact ? 'ok' : 'bad'}">${k.returned ? 'Returned' : g.skin_contact ? 'Skin contact OK' : g.bracelet === 'broken' ? 'Clasp broken' : 'Readings paused'}</span></div>
+  <div class="card"><div class="row"><b>Bracelet</b><span class="small ${k.returned ? 'mut' : g.sensor_sensed ? 'ok' : 'warn'}">${k.returned ? 'Returned' : g.skin_contact ? (g.sensor_sensed ? 'Skin contact OK · Sensor Sensed' : 'Skin contact OK · Sensor not sensed') : g.bracelet === 'broken' ? 'Clasp broken' : 'Readings paused'}</span></div>
     ${k.returned ? '' : `<div class="gauge"><i style="left:calc(${pos}% - 2px)"></i></div><div class="row small"><span class="${g.reading_paused ? 'warn' : bc}">${g.reading_paused ? 'Paused' : bn}</span><span class="mut">${g.reading_paused ? 'Last reading ' + pc(v) + (g.reading_at == null ? '' : ' at ' + hm(g.reading_at)) : 'Updates every minute'}</span></div>`}</div>
-  ${!k.returned && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' ? `<div class="acts"><p class="small mut">${g.reading_paused ? 'Bracelet off. Last reading is held; no measurements are taken during this break.' : 'Need a short break? You can remove the bracelet and wear it again.'} Vehicle access stays in custody until checkout.</p><button class="btn" data-act="${g.reading_paused ? 'wear' : 'tamper'}" ${g.reading_paused ? '' : 'data-v="remove"'}>${g.reading_paused ? 'Wear bracelet again' : 'Take a bracelet break'}</button></div>` : ''}
+  ${!k.returned && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' ? `<div class="acts"><p class="small mut">${g.bracelet === 'removed' ? 'Bracelet off. Last reading is held; no measurements are taken during this break.' : !g.sensor_sensed ? 'Sweat signal not sensed. Check the bracelet fit; readings stay paused until both checks pass.' : 'Need a short break? You can remove the bracelet and wear it again.'} Vehicle access stays in custody until checkout.</p><button class="btn" data-act="${g.bracelet === 'removed' ? 'wear' : 'tamper'}" ${g.bracelet === 'removed' ? '' : 'data-v="remove"'}>${g.bracelet === 'removed' ? 'Wear bracelet again' : 'Take a bracelet break'}</button></div>` : ''}
   <div class="card small"><div class="row"><span class="mut">Checked in</span><span>${hm(g.check_in)}</span></div><div class="row"><span class="mut">Drinks served (venue POS)</span><span>${g.drinks_served}</span></div></div>
   ${stuck ? `<div class="acts"><b class="small mut">Get home safely</b>
    <button class="btn on" data-act="alt" data-v="ride">Book a ride home</button><button class="btn" data-act="alt" data-v="driver">Hand keys to a designated driver</button><button class="btn" data-act="alt" data-v="overnight">Park overnight</button></div>` : ''}`);
@@ -64,7 +74,7 @@ function renderSim() {
   const g = guest(), live = !g.kiosk.returned && g.status !== 'released', on = g.skin_contact && !g.kiosk.returned;
   setHTML($('simbar'), `<span class="small mut" style="width:100%">Simulate for ${esc(g.name)}</span>` +
     Object.entries(S.drinks).map(([k, d]) => `<button class="btn" data-act="drink" data-v="${k}" ${live ? '' : 'disabled'}>+ ${esc(d.label)}</button>`).join('') +
-    `<button class="btn hot" data-act="tamper" data-v="remove" ${on ? '' : 'disabled'}>Remove bracelet</button><button class="btn" data-act="wear" ${live && ['monitoring','locked'].includes(g.status) && g.bracelet === 'removed' ? '' : 'disabled'}>Wear again</button><button class="btn hot" data-act="tamper" data-v="break" ${on ? '' : 'disabled'}>Break clasp</button>`);
+    `<button class="btn hot" data-act="tamper" data-v="remove" ${on ? '' : 'disabled'}>Remove bracelet</button><button class="btn" data-act="wear" ${live && ['monitoring','locked'].includes(g.status) && g.bracelet === 'removed' ? '' : 'disabled'}>Wear again</button><button class="btn hot" data-act="tamper" data-v="break" ${on ? '' : 'disabled'}>Break clasp</button><button class="btn" data-act="signal" data-v="${g.sweat_detected ? 'off' : 'on'}" ${live && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' && g.sensor_controls_available !== false ? '' : 'disabled'} title="${g.sensor_controls_available === false ? 'Restart the server to enable this demo action' : 'Simulated sensor input'}">${g.sweat_detected ? 'Simulate holding bracelet' : 'Wear correctly'}</button>`);
 }
 
 function renderKiosk() {
@@ -89,7 +99,7 @@ function renderConsole() {
   setHTML($('kpis'), [['Active sessions',k.active,''],['Cars locked',k.locked,'bad'],['Tamper alerts',k.tamper,'bad'],['Safe rides home',k.safe_rides,'ok'],['Released sober',k.released,'ok']]
     .map(([l, v, cl]) => `<div class="kpi"><div class="small mut">${l}</div><div class="v ${v ? cl : ''}">${v}</div></div>`).join(''));
   setHTML($('rows'), S.guests.map(g => { const [, bc] = band(g.reading), [, cc, lab] = ST[g.status];
-    const tr = g.reading_paused ? 'Paused' : g.kiosk.returned || g.reading == null ? '—' : g.slope > .0002 ? '↑ rising' : g.slope < -.0002 ? '↓ falling' : '→ steady';
+    const tr = g.reading_paused ? (g.skin_contact ? 'Paused · sensor not sensed' : 'Paused · bracelet off') : g.kiosk.returned || g.reading == null ? '—' : g.slope > .0002 ? '↑ rising' : g.slope < -.0002 ? '↓ falling' : '→ steady';
     return `<tr class="${g.id === sel ? 'sel' : ''}" data-id="${g.id}" tabindex="0" aria-current="${g.id === sel}" aria-label="View ${esc(g.name)}${g.id === sel ? ' (selected)' : ''}"><td data-l="Guest"><b>${esc(g.name)}</b></td><td data-l="Car">${esc(g.plate)}</td><td data-l="Access">${esc(g.access_label)}${g.slot ? ' ' + esc(g.slot) : ''}</td>
     <td class="num ${g.kiosk.returned ? 'mut' : bc}" data-l="Bracelet">${g.kiosk.returned ? 'returned' : g.reading_paused ? pc(g.reading) + ' (last)' : pc(g.reading)}</td><td data-l="Trend" class="mut">${tr}</td><td data-l="Status"><span class="chip ${cc}">${lab}</span></td></tr>`; }).join(''));
   setHTML($('log'), S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join(''));
@@ -111,10 +121,10 @@ function renderMonitoring() {
       g.status === 'overnight' ? 'Vehicle held for overnight parking' :
       g.kiosk.returned ? (g.kiosk.breath_pct == null ? 'Bracelet returned; awaiting breath test' : 'Breath test failed; awaiting retest or alternative') :
       g.status === 'voided' ? 'Bracelet clasp broken; staff review required' :
-      g.reading_paused ? 'Bracelet break; last reading held, vehicle in custody' :
+      g.reading_paused ? (g.skin_contact ? 'Sweat signal missing; readings paused, vehicle in custody' : 'Bracelet break; last reading held, vehicle in custody') :
       g.status === 'locked' ? (g.why || 'Vehicle release blocked') : 'Bracelet monitoring active; vehicle in custody';
     const contact = g.kiosk.returned ? 'Returned' : g.reading_paused ? pc(g.reading) + ' (last reading)' : pc(g.reading);
-    const trend = g.reading_paused ? 'Paused' : g.kiosk.returned || g.reading == null ? '' : g.slope > .0002 ? 'Rising' : g.slope < -.0002 ? 'Falling' : 'Steady';
+    const trend = g.reading_paused ? (g.skin_contact ? 'Paused · sensor not sensed' : 'Paused · bracelet off') : g.kiosk.returned || g.reading == null ? '' : g.slope > .0002 ? 'Rising' : g.slope < -.0002 ? 'Falling' : 'Steady';
     return `<tr><td data-l="Patron / vehicle"><b>${esc(g.name)}</b><div class="small mut">${esc(g.plate)} · checked in ${hm(g.check_in)}</div></td>
       <td data-l="Bracelet">${esc(contact)}<div class="small mut">${trend}</div></td><td data-l="Drinks served">${g.drinks_served}</td>
       <td data-l="Status"><span class="chip ${color}">${label}</span></td><td class="activity" data-l="Activity">${esc(activity)}</td>
@@ -153,7 +163,7 @@ function render() {
 function toast(msg) { const el = $('err'); el.textContent = msg; el.hidden = !msg; }
 
 async function refresh() {
-  try { S = await api('/state'); if (!S.guests.some(g => g.id === sel)) sel = S.guests[0]?.id;
+  try { S = await api('/state'); S.guests = S.guests.map(normalizeGuest); if (!S.guests.some(g => g.id === sel)) sel = S.guests[0]?.id;
     H = sel ? await api(`/guests/${sel}/history`) : null; render(); toast(''); }
   catch (e) { toast('Cannot reach the Haltkey server. Is `python -m haltkey` running?'); }
 }
@@ -166,6 +176,7 @@ async function act(a, v) {
     if (a === 'skip') await api('/clock/skip', {minutes: 30});
     if (a === 'reset') await api('/reset', {});
     if (a === 'drink') await api(G + '/drinks', {kind: v});
+    if (a === 'signal') await api(G + '/bracelet/signal', {sensed: v === 'on'});
     if (a === 'wear') await api(G + '/bracelet/wear', {});
     if (a === 'tamper') await api(G + '/tamper', {kind: v});
     if (a === 'return') await api(G + '/kiosk/return', {});

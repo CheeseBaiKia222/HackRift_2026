@@ -22,12 +22,17 @@ class TransdermalBracelet:
         self.on_wrist = True
         self.clasp_intact = True
         self.returned = False
+        self.sweat_detected = True  # Mock sensor input, independent of skin contact.
         self._estimate = 0.0
         self.last_reading: Optional[float] = None
 
     @property
     def skin_contact(self) -> bool:
         return self.on_wrist and self.clasp_intact
+
+    @property
+    def sensor_sensed(self) -> bool:
+        return self.skin_contact and self.sweat_detected and not self.returned
 
     @property
     def condition(self) -> str:
@@ -38,7 +43,7 @@ class TransdermalBracelet:
     @property
     def estimate(self) -> Optional[float]:
         """Smoothed, noise-free signal used for lock decisions."""
-        return self._estimate if self.skin_contact and not self.returned else None
+        return self._estimate if self.sensor_sensed else None
 
     def remove(self) -> None:
         self.on_wrist = False
@@ -55,7 +60,7 @@ class TransdermalBracelet:
 
     def sample(self, lagged_bac: float, rng: random.Random) -> Optional[float]:
         """Take one reading. `lagged_bac` is the true BAC from SENSOR_LAG_MIN ago."""
-        if not self.skin_contact or self.returned:
+        if not self.sensor_sensed:
             return None
         self._estimate += (lagged_bac - self._estimate) / config.SENSOR_SMOOTHING_MIN
         noise = rng.uniform(-config.SENSOR_NOISE_PCT / 2, config.SENSOR_NOISE_PCT / 2)
