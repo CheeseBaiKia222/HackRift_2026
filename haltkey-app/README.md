@@ -54,6 +54,7 @@ haltkey-app/
 | Bracelet | True BAC from 40 min earlier, smoothed over 12 min, ±0.002 % noise. Returns `None` with no skin contact |
 | Reading lock | Bracelet estimate ≥ limit → car locked |
 | Predictive lock | Estimate ≥ half the limit and (estimate + 20-min trend × 30 min) ≥ limit → car locked |
+| AI nudge (simulated) | Forecast = max(bracelet trend 30 min ahead, drink-log estimate with average body-water ratio). Risk ≥ 50% shows the guest a "Heads up" card offering a ride before any lock. Stand-in for the planned XGBoost model |
 | Sensor checks | Both simulated skin contact and a separate sweat-signal input are required. Missing either pauses readings and retains the last value. This does not verify wrist placement or identity. |
 | Bracelet break | Removal pauses sensing and holds the last displayed reading, labelled stale. Rewearing resumes the current simulated estimate; missing history is not filled in. Vehicle stays in custody. |
 | Tamper | Broken clasp → session voided, staff-witnessed breath test required; rewearing blocked |
@@ -80,6 +81,7 @@ Breath readings are also shown in µg/100 ml breath (0.08 % BAC ≈ 35 µg, Sing
 | POST | `/api/guests/{id}/kiosk/return` | — |
 | POST | `/api/guests/{id}/kiosk/breath` | — |
 | POST | `/api/guests/{id}/kiosk/driver-test` | — |
+| POST | `/api/guests/{id}/nudge/snooze` | — (hides the nudge for 20 min) |
 | POST | `/api/guests/{id}/alternative` | `{"choice": "ride\|driver\|overnight"}` |
 
 Rule violations return 400 with a `detail` message, unknown guests 404, bad input 422.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 from typing import Optional
 
@@ -36,6 +37,12 @@ class Guest:
         self.ride_previous_status: Optional[Status] = None
         self.last_reading_at: Optional[int] = None
         self.parking_bay: Optional[str] = None
+        self.risk = 0.0                                  # forecast chance of being over the limit
+        self.forecast_pct = 0.0                          # forecast BAC at the horizon
+        self.nudge_active = False
+        self.nudge_snooze_until: Optional[int] = None
+        self.nudges_sent = 0
+        self.nudge_ride = False                          # ride booked from a nudge
 
     # -- history helpers -------------------------------------------------
     def point_at(self, t: int) -> Optional[HistPoint]:
@@ -132,6 +139,7 @@ class Venue:
             g.last_reading_at = t
         g.hist.append(HistPoint(t=t, bac=bac, reading=reading, estimate=g.bracelet.estimate))
         self._apply_rules(g)
+        self._update_nudge(g)
 
     def _apply_rules(self, g: Guest) -> None:
         if g.kiosk.returned:
@@ -157,6 +165,47 @@ class Venue:
                 self._lock(g, f"Projected to pass limit within {config.PREDICT_HORIZON_MIN} min",
                            f"Predictive lock: trend projects {projected:.3f}% "
                            f"within {config.PREDICT_HORIZON_MIN} min.")
+
+    # -- early-warning nudge ----------------------------------------------
+    def forecast(self, g: Guest) -> tuple[float, float]:
+        """Forecast BAC at the horizon and the chance it is over the limit.
+
+        Demo stand-in for the planned XGBoost model. It combines the two signals the
+        venue really has: the bracelet trend and the venue's own drink log (with a
+        population-average body-water ratio, not the guest's true physiology).
+        """
+        horizon = config.PREDICT_HORIZON_MIN
+        reading = g.bracelet.estimate if g.bracelet.estimate is not None else (g.bracelet.last_reading or 0.0)
+        trend = reading + max(0.0, g.slope(self.t)) * horizon
+        served = [d for d in g.drinks if d.served]
+        log_est = 0.0
+        if served:
+            grams = sum(d.grams for d in served)
+            hours = (self.t + horizon - min(d.t for d in served)) / 60
+            log_est = max(0.0, grams / (config.FORECAST_R * g.body.weight_kg * 10)
+                          - config.ELIMINATION_PCT_PER_HOUR * hours)
+        forecast = max(trend, log_est)
+        risk = 1 / (1 + math.exp(-(forecast / self.limit - 0.9) * 10))
+        return forecast, risk
+
+    def _update_nudge(self, g: Guest) -> None:
+        g.forecast_pct, g.risk = self.forecast(g)
+        eligible = g.status == Status.MONITORING and not g.kiosk.returned
+        snoozed = g.nudge_snooze_until is not None and self.t < g.nudge_snooze_until
+        active = eligible and not snoozed and g.risk >= config.NUDGE_RISK
+        if active and not g.nudge_active:
+            g.nudges_sent += 1
+            self._log(g, f"AI nudge sent: {g.risk:.0%} risk of passing the limit within "
+                         f"{config.PREDICT_HORIZON_MIN} min. Ride home offered.")
+        g.nudge_active = active
+
+    def snooze_nudge(self, gid: int) -> None:
+        g = self.get(gid)
+        if not g.nudge_active:
+            raise ValueError("No active nudge to snooze")
+        g.nudge_active = False
+        g.nudge_snooze_until = self.t + config.NUDGE_SNOOZE_MIN
+        self._log(g, f"Nudge snoozed for {config.NUDGE_SNOOZE_MIN} min.")
 
     # -- guest and kiosk actions -----------------------------------------
     def serve_drink(self, gid: int, kind: str) -> None:
@@ -243,12 +292,16 @@ class Venue:
             else:
                 g.status = Status.VOIDED if not g.bracelet.clasp_intact else Status.LOCKED
         failed_breath = g.kiosk.breath_pct is not None and g.kiosk.breath_pct >= self.limit
-        if g.status not in STUCK and not (failed_breath and g.status == Status.MONITORING):
+        from_nudge = g.nudge_active and g.status == Status.MONITORING
+        if g.status not in STUCK and not (failed_breath and g.status == Status.MONITORING) and not from_nudge:
             raise ValueError("Alternatives are offered only when the car is locked")
+        g.nudge_active = False
         if choice == "ride":
             g.ride_previous_status = g.status
             g.status, g.ride_eta = Status.RIDE, self.t + config.RIDE_ETA_MIN
-            self._log(g, "Ride booked through ride-hail partner. Car held in custody overnight.", "ok")
+            g.nudge_ride = from_nudge
+            self._log(g, ("Ride booked from AI nudge, before reaching the limit. " if from_nudge else
+                          "Ride booked through ride-hail partner. ") + "Car held in custody overnight.", "ok")
         elif choice == "driver":
             g.status = Status.DRIVER
             self._log(g, "Designated driver nominated; awaiting driver breath test.", "ok")
@@ -300,6 +353,8 @@ class Venue:
                 "locked": count(Status.LOCKED), "tamper": count(Status.VOIDED),
                 "safe_rides": count(Status.RIDE, Status.DRIVER, Status.OVERNIGHT),
                 "released": count(Status.RELEASED),
+                "nudges": sum(g.nudges_sent for g in gs),
+                "early_rides": sum(1 for g in gs if g.nudge_ride and g.status == Status.RIDE),
             },
             "guests": [self._guest_json(g) for g in gs],
             "events": [e.__dict__ for e in self.events[-40:]][::-1],
@@ -328,6 +383,9 @@ class Venue:
             "kiosk": g.kiosk.__dict__, "release_msg": g.access.release_message(),
             "released_at": g.released_at, "released_to_driver": g.released_to_driver,
             "ride_eta": g.ride_eta,
+            "risk": round(g.risk, 3), "forecast_pct": round(g.forecast_pct, 4),
+            "nudge": g.nudge_active, "nudge_snooze_until": g.nudge_snooze_until,
+            "nudge_ride": g.nudge_ride, "forecast_horizon_min": config.PREDICT_HORIZON_MIN,
             "retest_in_min": None if g.kiosk.breath_pct is None
             else minutes_until_below(g.kiosk.breath_pct, self.limit),
         }

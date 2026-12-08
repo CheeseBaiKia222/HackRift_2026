@@ -142,7 +142,7 @@ def test_snapshot_shape():
     v = build_demo_venue(seed=1)
     s = v.snapshot()
     assert s["t"] == 70 and len(s["guests"]) == 5
-    assert set(s["kpis"]) == {"active", "locked", "tamper", "safe_rides", "released"}
+    assert set(s["kpis"]) == {"active", "locked", "tamper", "safe_rides", "released", "nudges", "early_rides"}
     h = v.history(s["guests"][0]["id"])
     assert len(h["points"]) == 70
     assert config.DEFAULT_LIMIT_PCT == s["limit"]

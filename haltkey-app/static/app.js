@@ -70,6 +70,10 @@ function renderPhone() {
   <div class="guest-screen-nav">${travelDetails ? '<button class="btn" data-act="guest-home">← Back to home</button>' : '<span class="small mut">Home</span>'}</div>
   <div><div class="small mut">Hi ${esc(g.name.split(' ')[0])}</div><h3 style="font-size:20px">${esc(g.plate)}</h3></div>
   <div class="car ${c}"><div class="small" style="font-weight:600">${esc(g.access_label)}${g.slot ? ' · slot ' + esc(g.slot) : ''}</div><div class="big">${t}</div><div class="small">${esc(sub)}</div></div>
+  ${g.nudge ? `<div class="nudge" role="alert"><div class="nudge-head"><span class="nudge-dot" aria-hidden="true"></span><b>Heads up, ${esc(g.name.split(' ')[0])}</b><span class="nudge-risk">${Math.round(g.risk * 100)}% risk</span></div>
+    <p class="small">Our AI forecast says you're likely to pass the limit within ${g.forecast_horizon_min} min (forecast ${pc(g.forecast_pct)}). Book a ride now and your car stays safely here until tomorrow.</p>
+    <button class="btn on" data-act="alt" data-v="ride">Book a ride home now</button><button class="btn" data-act="snooze">Remind me in 20 min</button>
+    <p class="small mut">Simulated forecast from bracelet trend and venue drink log. XGBoost model planned.</p></div>` : ''}
   <div class="card"><div class="row"><b>Bracelet</b><span class="small ${k.returned ? 'mut' : g.sensor_sensed ? 'ok' : 'warn'}">${k.returned ? 'Returned' : g.skin_contact ? (g.sensor_sensed ? 'Skin contact OK · Sensor ready' : 'Skin contact OK · Sensor not ready') : g.bracelet === 'broken' ? 'Clasp broken' : 'Readings paused'}</span></div>
     ${k.returned ? '' : `<div class="gauge"><i style="left:calc(${pos}% - 2px)"></i></div><div class="row small"><span class="${g.reading_paused ? 'warn' : bc}">${g.reading_paused ? 'Paused' : bn}</span><span class="mut">${g.reading_paused ? 'Last reading ' + pc(v) + (g.reading_at == null ? '' : ' at ' + hm(g.reading_at)) : 'Updates every minute'}</span></div>`}</div>
   ${!k.returned && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' ? `<div class="acts"><p class="small mut">${g.bracelet === 'removed' ? 'Bracelet off. Last reading is held; no measurements are taken during this break.' : !g.sensor_sensed ? 'Sensor not ready. Check the bracelet fit; readings stay paused until wear detection and sensor checks pass.' : 'Need a short break? You can remove the bracelet and wear it again.'} Vehicle access stays in custody until checkout.</p><button class="btn" data-act="${g.bracelet === 'removed' ? 'wear' : 'tamper'}" ${g.bracelet === 'removed' ? '' : 'data-v="remove"'}>${g.bracelet === 'removed' ? 'Wear bracelet again' : 'Take a bracelet break'}</button></div>` : ''}
@@ -108,7 +112,7 @@ function renderKiosk() {
 
 function renderConsole() {
   const k = S.kpis;
-  setHTML($('kpis'), [['Active sessions',k.active,''],['Cars locked',k.locked,'bad'],['Tamper alerts',k.tamper,'bad'],['Safe rides home',k.safe_rides,'ok'],['Released sober',k.released,'ok']]
+  setHTML($('kpis'), [['Active sessions',k.active,''],['Cars locked',k.locked,'bad'],['Tamper alerts',k.tamper,'bad'],['AI nudges sent',k.nudges ?? 0,'warn'],['Safe rides home',k.safe_rides,'ok'],['Released sober',k.released,'ok']]
     .map(([l, v, cl]) => `<div class="kpi"><div class="small mut">${l}</div><div class="v ${v ? cl : ''}">${v}</div></div>`).join(''));
   setHTML($('rows'), S.guests.map(g => { const [, bc] = band(g.reading), [, cc, lab] = ST[g.status];
     const tr = g.reading_paused ? (g.skin_contact ? 'Paused · sensor not ready' : 'Paused · bracelet off') : g.kiosk.returned || g.reading == null ? '—' : g.slope > .0002 ? '↑ rising' : g.slope < -.0002 ? '↓ falling' : '→ steady';
@@ -202,6 +206,7 @@ async function act(a, v) {
     if (a === 'return') await api(G + '/kiosk/return', {});
     if (a === 'breath') await api(G + '/kiosk/breath', {});
     if (a === 'drvtest') await api(G + '/kiosk/driver-test', {});
+    if (a === 'snooze') await api(G + '/nudge/snooze', {});
     if (a === 'cancel-ride') { await api(G + '/ride/cancel', {}); guestScreens.delete(g.id); }
     if (a === 'alt') {
       await api(G + '/alternative', {choice: v});
