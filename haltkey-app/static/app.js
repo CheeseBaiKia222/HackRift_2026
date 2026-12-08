@@ -147,6 +147,57 @@ function renderMonitoring() {
   setHTML($('monitorLog'), S.events.map(e => `<li class="${esc(e.level)}"><span class="mut">${hm(e.t)}</span><span>${e.who ? `<b>${esc(e.who)}</b> · ` : ''}${esc(e.msg)}</span></li>`).join('') || '<li>No recorded activity yet.</li>');
 }
 
+// Staff alerts. The server raises them; popIds holds the ones still showing as pop-ups here.
+const TEAM = {security: 'Security', bar: 'Bar', all: 'All alerts'};
+let staffId = 'manager', alertsOpen = false, lastAlertId = null, lastAlertT = 0;
+const popIds = new Set();
+function renderAlerts() {
+  if (!S) return;
+  if (!S.alerts) { // Older running server without alerts.
+    setHTML($('alertList'), '<p class="mut">Restart the Haltkey server to turn on staff alerts.</p>');
+    return;
+  }
+  const staff = S.staff.find(p => p.id === staffId) || S.staff[0];
+  setHTML($('alertStaff'), S.staff.map(p => `<option value="${esc(p.id)}">${esc(p.name)} · ${TEAM[p.team]}</option>`).join(''));
+  $('alertStaff').value = staff.id;
+  const mine = S.alerts.filter(a => staff.team === 'all' || a.team === staff.team);
+  const isOpen = a => !a.ack_by && a.closed_at == null;
+  const open = mine.filter(isOpen), handled = mine.filter(a => !isOpen(a));
+
+  // Alerts from before the page loaded, or before a demo reset, only count on the bell.
+  const newest = Math.max(0, ...S.alerts.map(a => a.id));
+  if (lastAlertId === null || S.t < lastAlertT) popIds.clear();
+  else {
+    const fresh = S.alerts.filter(a => a.id > lastAlertId && isOpen(a));
+    for (const a of fresh) popIds.add(a.id);
+    const announce = fresh.filter(a => mine.includes(a));
+    if (announce.length) $('alertLive').textContent = announce.map(a => `${a.title}. ${a.msg}`).join(' ');
+  }
+  lastAlertId = newest; lastAlertT = S.t;
+  if (alertsOpen) popIds.clear();
+
+  $('alertCount').hidden = !open.length;
+  $('alertCount').textContent = open.length;
+  $('alertCount').setAttribute('aria-label', `${open.length} need a response`);
+
+  const buttons = a => (isOpen(a) ? `<button class="btn on" data-act="ack" data-v="${a.id}" aria-label="I’m on it: ${esc(a.title)}">I’m on it</button>` : '') +
+    `<button class="btn" data-act="alert-map" data-v="${a.id}" aria-label="Show on map: ${esc(a.title)}">Show on map</button>`;
+  const row = a => { const g = S.guests.find(x => x.id === a.guest_id);
+    const state = [a.ack_by ? `${a.ack_by} responded at ${hm(a.ack_at)}` : '', a.closed_at == null ? '' : `Closed at ${hm(a.closed_at)}, car released`].filter(Boolean).join(' · ');
+    return `<li class="alert-row ${isOpen(a) ? 'open' : ''}"><div><div class="alert-meta"><span class="chip ${a.team === 'bar' ? 'warn' : 'bad'}">${TEAM[a.team]}</span><span class="small mut">${hm(a.t)} · ${patronLocation(g, S.t).map.name}</span></div>
+      <h4>${esc(a.title)}</h4><p class="small mut">${esc(a.msg)}</p>${state ? `<p class="small ok">${esc(state)}</p>` : ''}</div><div class="alert-buttons">${buttons(a)}</div></li>`; };
+  setHTML($('alertList'), `<h3>Needs a response (${open.length})</h3>` +
+    (open.length ? `<ul class="alert-list">${open.map(row).join('')}</ul>` : '<p class="mut alert-empty">Nothing waiting. Locked cars, broken bracelets and failed breath tests show up here.</p>') +
+    (handled.length ? `<h3>Handled (${handled.length})</h3><ul class="alert-list">${handled.map(row).join('')}</ul>` : ''));
+
+  const pops = open.filter(a => popIds.has(a.id));
+  $('alertPops').hidden = !pops.length;
+  setHTML($('alertPops'), pops.slice(0, 2).map(a => `<article class="alert-pop ${a.team}"><div class="alert-pop-head"><span class="small mut">${TEAM[a.team]} · ${hm(a.t)}</span><button class="alert-x" data-act="alert-dismiss" data-v="${a.id}" aria-label="Dismiss: ${esc(a.title)}">×</button></div>
+    <h4>${esc(a.title)}</h4><p class="small">${esc(a.msg)}</p><div class="alert-buttons">${buttons(a)}</div></article>`).join('') +
+    (open.length > 1 ? `<button class="btn" data-act="alert-all">View all ${open.length} open alerts</button>` : ''));
+}
+$('alertStaff').addEventListener('change', () => { staffId = $('alertStaff').value; renderAlerts(); });
+
 const ch = $('chart');
 function drawChart() {
   if (!S || !H) return; const g = guest(), W = ch.clientWidth, Ht = ch.clientHeight; if (!W) return;
@@ -172,7 +223,7 @@ function render() {
   setHTML($('demoGuest'), S.guests.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join(''));
   $('demoGuest').value = String(sel);
   $('clock').textContent = hm(S.t); $('limit').value = String(S.limit); $('pred').checked = S.predictive;
-  renderSpeeds(); renderPhone(); renderSim(); renderKiosk(); renderConsole(); renderMonitoring(); renderPatronMaps(); drawChart();
+  renderSpeeds(); renderPhone(); renderSim(); renderKiosk(); renderConsole(); renderMonitoring(); renderPatronMaps(); renderAlerts(); drawChart();
 }
 function toast(msg) { const el = $('err'); el.textContent = msg; el.hidden = !msg; }
 
@@ -183,6 +234,9 @@ async function refresh() {
 }
 
 async function act(a, v) {
+  if (a === 'alert-dismiss') { popIds.delete(+v); renderAlerts(); return; }
+  if (a === 'alert-map') { popIds.delete(+v); showOnMap(S.alerts.find(x => x.id === +v).guest_id); return; }
+  if (a === 'alert-all') { selectView($('tab-alerts')); $('tab-alerts').focus(); return; }
   if (a === 'guest-home' || a === 'guest-booking') {
     guestScreens.set(guest().id, a === 'guest-home' ? 'home' : 'booking');
     renderPhone();
@@ -202,6 +256,7 @@ async function act(a, v) {
     if (a === 'return') await api(G + '/kiosk/return', {});
     if (a === 'breath') await api(G + '/kiosk/breath', {});
     if (a === 'drvtest') await api(G + '/kiosk/driver-test', {});
+    if (a === 'ack') await api(`/alerts/${v}/ack`, {staff_id: staffId});
     if (a === 'cancel-ride') { await api(G + '/ride/cancel', {}); guestScreens.delete(g.id); }
     if (a === 'alt') {
       await api(G + '/alternative', {choice: v});
@@ -254,6 +309,8 @@ function selectView(tab) {
   }
   $('simControls').hidden = tab.id !== 'tab-operations';
   document.querySelector('.skip-link').href = '#' + (tab.id === 'tab-operations' ? 'workspace' : tab.getAttribute('aria-controls'));
+  alertsOpen = tab.id === 'tab-alerts';
+  renderAlerts();
   drawChart();
 }
 for (const tab of viewTabs) {
@@ -345,15 +402,17 @@ $('venueMapPanels').addEventListener('click', e => {
 $('mapPause').addEventListener('click', () => act('speed', S.speed === 0 ? 60 : 0));
 $('monitorRows').addEventListener('click', e => {
   const button = e.target.closest('[data-patron-map]');
-  if (!button) return;
-  sel = +button.dataset.patronMap;
+  if (button) showOnMap(+button.dataset.patronMap);
+});
+function showOnMap(id) {
+  sel = id;
   H = null;
   selectedMap = patronLocation(guest(), S.t).map.id;
   render();
   selectView($('tab-monitoring'));
   $('tab-monitoring').focus();
   refresh();
-});
+}
 $('mapPatron').addEventListener('click', e => {
   const button = e.target.closest('[data-monitor-id]');
   if (!button) return;

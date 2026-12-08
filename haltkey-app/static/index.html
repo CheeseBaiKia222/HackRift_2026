@@ -30,6 +30,7 @@
 <nav class="view-nav security-only" aria-label="Venue sections">
   <div class="wrap view-tabs" role="tablist" aria-label="Venue sections">
     <button class="view-tab" id="tab-operations" role="tab" aria-selected="true" aria-controls="view-operations" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Operations</button>
+    <button class="view-tab" id="tab-alerts" role="tab" aria-selected="false" aria-controls="view-alerts" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg>Alerts<span class="alert-count" id="alertCount" hidden></span></button>
     <button class="view-tab" id="tab-patrons" role="tab" aria-selected="false" aria-controls="view-patrons" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Patron list</button>
     <button class="view-tab" id="tab-monitoring" role="tab" aria-selected="false" aria-controls="view-monitoring" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="5" r="3"/><path d="M12 10v6m-7-3 7-3 7 3m-7 3-4 6m4-6 4 6" stroke-linecap="round" stroke-linejoin="round"/></svg>Monitoring</button>
     <button class="view-tab" id="tab-cctv" role="tab" aria-selected="false" aria-controls="view-cctv" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>CCTV</button>
@@ -103,6 +104,16 @@
   <div class="simbar" id="simbar"></div>
 </aside>
 </div>
+<section id="view-alerts" class="band" role="tabpanel" aria-labelledby="tab-alerts" tabindex="0" hidden>
+  <div class="wrap">
+    <div class="cctv-heading">
+      <div><h2>Staff alerts</h2><p>Demo staff. Alerts appear in this app only; nothing is sent to phones.</p></div>
+      <label class="inl">Receiving alerts as<select id="alertStaff"></select></label>
+    </div>
+    <div id="alertList"></div>
+  </div>
+</section>
+
 <section id="view-cctv" class="band" role="tabpanel" aria-labelledby="tab-cctv" tabindex="0" hidden>
   <div class="wrap">
     <div class="cctv-heading">
@@ -174,6 +185,9 @@
     <div class="map-patron" id="mapPatron"></div>
   </div>
 </section>
+
+<div class="alert-pops security-only" id="alertPops" role="region" aria-label="New staff alerts" hidden></div>
+<div class="sr-only security-only" id="alertLive" role="alert"></div>
 
 <dialog id="patronDialog" class="patron-dialog" aria-labelledby="patronDialogName">
   <div class="patron-dialog-card">

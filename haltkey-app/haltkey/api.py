@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -103,6 +103,10 @@ class SensorSignalIn(BaseModel):
 
 class AlternativeIn(BaseModel):
     choice: Literal["ride", "driver", "overnight"]
+
+
+class AlertAckIn(BaseModel):
+    staff_id: str = Field(max_length=40)
 
 
 # -- routes -------------------------------------------------------------------
@@ -216,6 +220,15 @@ def alternative(gid: int, body: AlternativeIn):
 def cancel_ride(gid: int):
     with sim.lock:
         sim.venue.cancel_ride(gid)
+    return {"ok": True}
+
+
+@app.post("/api/alerts/{aid}/ack")
+def acknowledge_alert(aid: int, body: AlertAckIn):
+    with sim.lock:
+        if aid not in sim.venue.alerts:
+            raise HTTPException(404, "Alert not found")
+        sim.venue.acknowledge_alert(aid, body.staff_id)
     return {"ok": True}
 
 

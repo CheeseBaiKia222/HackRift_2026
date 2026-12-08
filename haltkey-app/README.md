@@ -81,8 +81,10 @@ Breath readings are also shown in µg/100 ml breath (0.08 % BAC ≈ 35 µg, Sing
 | POST | `/api/guests/{id}/kiosk/breath` | — |
 | POST | `/api/guests/{id}/kiosk/driver-test` | — |
 | POST | `/api/guests/{id}/alternative` | `{"choice": "ride\|driver\|overnight"}` |
+| POST | `/api/guests/{id}/ride/cancel` | — |
+| POST | `/api/alerts/{id}/ack` | `{"staff_id": "manager\|aisha\|ben\|chloe"}` |
 
-Rule violations return 400 with a `detail` message, unknown guests 404, bad input 422.
+Rule violations return 400 with a `detail` message, unknown guests or alerts 404, bad input 422.
 
 ## Swapping in real hardware
 
@@ -98,6 +100,23 @@ State is in memory and resets on restart. A pilot would add a database, staff lo
 New sessions default to skin contact OK and Sensor ready. Use **Simulate holding bracelet** to demonstrate contact without a valid sweat signal, and **Wear correctly** to restore it. With an older running server, the frontend retains its implicit sensing default; restart the server to enable the new simulation action. Explicit sensor-failure states are preserved.
 
 The UI uses **Sensor ready** for sensor availability, independent of alcohol concentration: a valid zero is still a ready sensor. Drink counts are simulated venue records, not measurements or counts inferred by the bracelet.
+
+## Staff alerts
+
+The **Alerts** tab in Security view shows a count of alerts nobody has claimed, and new alerts pop up on every Security tab.
+
+| What happens | Security | Bar |
+|---|---|---|
+| Car locked by a reading or the predictive rule | Car locked | Check in with guest |
+| Bracelet clasp broken | Bracelet broken | — |
+| Guest fails the kiosk breath test | Failed breath test | Check in with guest, if not already told |
+| Designated driver fails the breath test | Driver failed | — |
+
+The limit is about driving, so the bar alert is a heads-up (offer water, ask how they are getting home). Whether to keep serving is up to the bartender.
+
+**Receiving alerts as** switches between made-up staff (`STAFF` in `config.py`): security and bar see their own alerts, the duty manager sees all. **I'm on it** claims an alert and records who responded. Releasing the car closes that guest's alerts. Alerts only appear in this app; nothing is sent to phones. Restart the Python server to enable them.
+
+Run the checks with `pytest -q tests/test_alerts.py` and `node tests/test_staff_alerts.cjs`.
 
 ## Monitoring map demo
 
