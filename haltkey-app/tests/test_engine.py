@@ -71,12 +71,11 @@ def test_predictive_lock_fires_earlier_than_reading_lock():
 
 
 # -- tampering ----------------------------------------------------------------
-@pytest.mark.parametrize("kind", ["remove", "break"])
-def test_tamper_voids_session(kind):
+def test_broken_clasp_voids_session():
     v = Venue(seed=1)
     g = drinker(v, [])
     v.advance(5)
-    v.tamper(g.id, kind)
+    v.tamper(g.id, "break")
     assert g.status == Status.VOIDED
     v.return_bracelet(g.id)
     assert g.kiosk.damaged
@@ -85,7 +84,9 @@ def test_tamper_voids_session(kind):
 def test_scripted_tamper_in_demo():
     v = build_demo_venue(seed=1, prerun_minutes=100)
     jason = next(g for g in v.guests.values() if g.name == "Jason Ong")
-    assert jason.status == Status.VOIDED
+    assert not jason.bracelet.skin_contact
+    assert jason.status != Status.VOIDED
+    assert v._guest_json(jason)["reading_paused"]
 
 
 # -- kiosk --------------------------------------------------------------------

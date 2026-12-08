@@ -224,3 +224,39 @@ form.ci .full { grid-column: 1 / -1; }
   .camera-screen { aspect-ratio: auto; min-height: 360px; padding: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Presentation views share one simulation and selected patron. */
+.audience-switch { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; }
+.audience-switch .btn { background: transparent; border-color: transparent; }
+.audience-switch .btn[aria-pressed=true] { background: var(--pan2); color: var(--teal); border-color: var(--line); }
+body[data-audience=guest] .security-only,
+body[data-audience=security] .guest-only { display: none !important; }
+body[data-audience] .main { grid-template-columns: minmax(0, 1fr); }
+body[data-audience=guest] .guest-preview { width: 100%; max-width: 400px; margin-inline: auto; }
+body[data-audience=guest] .phone { width: 100%; }
+.sim-toolbar .simbar { margin-top: 18px; }
+@media (max-width: 480px) { .audience-switch { width: 100%; } .audience-switch .btn { flex: 1; } }
+
+/* Keep the application ahead of the presenter controls. */
+.workspace-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; max-width: 1480px; margin-inline: auto; padding: 32px max(3vw, 20px); align-items: start; }
+.workspace-content > .band { padding: 0; }
+.workspace-content .console-band { margin-top: 32px; }
+.workspace-content .page-heading > .small { display: none; }
+.demo-sidebar { position: sticky; top: 24px; padding: 20px; background: var(--pan); border: 1px solid var(--line); border-radius: var(--radius); }
+.sidebar-title { font-size: 15px; margin-bottom: 20px; color: var(--mut); }
+.demo-sidebar .ctl, .demo-sidebar .clock-group, .demo-sidebar .policy-group { display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: 100%; margin: 0; }
+.demo-sidebar .clock-group { display: grid; grid-template-columns: 1fr 1fr; }
+.demo-sidebar .clock-block, .demo-sidebar .seg { grid-column: 1 / -1; }
+.demo-sidebar .clock-block { justify-content: space-between; flex-basis: auto; }
+.demo-sidebar .seg .btn { flex: 1; padding-inline: 8px; }
+.demo-sidebar .policy-group { margin-top: 6px; }
+.demo-sidebar label.inl { flex-direction: column; align-items: stretch; gap: 6px; }
+.demo-sidebar label.inl:has(input[type=checkbox]) { flex-direction: row; align-items: center; }
+.demo-sidebar select { width: 100%; }
+.demo-sidebar .simbar { display: grid; grid-template-columns: 1fr 1fr; margin-top: 20px; }
+.demo-sidebar .simbar > span { grid-column: 1 / -1; }
+.demo-sidebar .simbar .btn { padding-inline: 6px; font-size: 12px; }
+@media (max-width: 1000px) {
+  .workspace-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 24px 20px; }
+  .demo-sidebar { position: static; width: 100%; max-width: 600px; justify-self: center; }
+}

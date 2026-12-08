@@ -54,7 +54,8 @@ haltkey-app/
 | Bracelet | True BAC from 40 min earlier, smoothed over 12 min, ±0.002 % noise. Returns `None` with no skin contact |
 | Reading lock | Bracelet estimate ≥ limit → car locked |
 | Predictive lock | Estimate ≥ half the limit and (estimate + 20-min trend × 30 min) ≥ limit → car locked |
-| Tamper | Bracelet removed or clasp broken before checkout → session voided, staff-witnessed breath test required |
+| Bracelet break | Removal pauses sensing and holds the last displayed reading, labelled stale. Rewearing resumes the current simulated estimate; missing history is not filled in. Vehicle stays in custody. |
+| Tamper | Broken clasp → session voided, staff-witnessed breath test required; rewearing blocked |
 | Kiosk | Return bracelet → breath test (current BAC, ±0.002 %) → release if under limit |
 | Alternatives | Ride home, designated driver (must pass own breath test), or overnight parking |
 
@@ -72,6 +73,7 @@ Breath readings are also shown in µg/100 ml breath (0.08 % BAC ≈ 35 µg, Sing
 | POST | `/api/settings` | `{"limit": 0.08 \| 0.05 \| 0.03, "predictive": true}` |
 | POST | `/api/guests` | `{"name", "weight_kg", "sex": "male\|female", "access": "locker\|digital\|gate"}` |
 | POST | `/api/guests/{id}/drinks` | `{"kind": "beer\|wine\|shot\|cocktail"}` |
+| POST | `/api/guests/{id}/bracelet/wear` | — |
 | POST | `/api/guests/{id}/tamper` | `{"kind": "remove\|break"}` |
 | POST | `/api/guests/{id}/kiosk/return` | — |
 | POST | `/api/guests/{id}/kiosk/breath` | — |

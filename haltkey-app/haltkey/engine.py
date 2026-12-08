@@ -33,6 +33,7 @@ class Guest:
         self.released_at: Optional[int] = None
         self.released_to_driver = False
         self.ride_eta: Optional[int] = None
+        self.last_reading_at: Optional[int] = None
 
     # -- history helpers -------------------------------------------------
     def point_at(self, t: int) -> Optional[HistPoint]:
@@ -49,7 +50,7 @@ class Guest:
         """Change in the bracelet estimate per minute over the trend window."""
         a = self.point_at(now - config.PREDICT_SLOPE_WINDOW_MIN)
         b = self.point_at(now)
-        if not a or not b or a.estimate is None or b.estimate is None:
+        if not a or not b or any(p.estimate is None for p in self.hist[-(config.PREDICT_SLOPE_WINDOW_MIN + 1):]):
             return 0.0
         return (b.estimate - a.estimate) / config.PREDICT_SLOPE_WINDOW_MIN
 
@@ -120,19 +121,21 @@ class Venue:
 
         lagged = g.point_at(t - config.SENSOR_LAG_MIN)
         reading = g.bracelet.sample(lagged.bac if lagged else 0.0, self.rng)
+        if reading is not None:
+            g.last_reading_at = t
         g.hist.append(HistPoint(t=t, bac=bac, reading=reading, estimate=g.bracelet.estimate))
         self._apply_rules(g)
 
     def _apply_rules(self, g: Guest) -> None:
         if g.kiosk.returned:
             return
-        if g.status in (Status.MONITORING, Status.LOCKED) and not g.bracelet.skin_contact:
+        if g.status in (Status.MONITORING, Status.LOCKED) and not g.bracelet.clasp_intact:
             g.status = Status.VOIDED
-            g.why = "Skin contact lost — bracelet off before checkout"
+            g.why = "Bracelet clasp broken — staff review required"
             what = "clasp broken" if g.bracelet.condition == "broken" else "removed"
             self._log(g, f"Tamper alert: bracelet {what}. Session voided, car locked.", "bad")
             return
-        if g.status != Status.MONITORING:
+        if g.status != Status.MONITORING or not g.bracelet.skin_contact:
             return
         est = g.bracelet.estimate
         if est is None:
@@ -159,16 +162,30 @@ class Venue:
 
     def tamper(self, gid: int, kind: str) -> None:
         g = self.get(gid)
-        if g.kiosk.returned or not g.bracelet.skin_contact:
-            raise ValueError("Bracelet is not on the wrist")
+        if g.kiosk.returned or g.status not in (Status.MONITORING, Status.LOCKED) or not g.bracelet.skin_contact:
+            raise ValueError("Bracelet must be on the wrist in an active session")
         self._tamper(g, kind)
         self._apply_rules(g)
+
+    def wear_bracelet(self, gid: int) -> None:
+        g = self.get(gid)
+        if g.kiosk.returned or g.status not in (Status.MONITORING, Status.LOCKED):
+            raise ValueError("Bracelet can only be worn again in an active session")
+        g.bracelet.wear()
+        lagged = g.point_at(self.t - config.SENSOR_LAG_MIN)
+        # Resume with the current simulated sensor input; missing measurements stay missing.
+        reading = g.bracelet.sample(lagged.bac if lagged else 0.0, self.rng)
+        g.last_reading_at = self.t
+        if g.latest and g.latest.t == self.t and g.latest.reading is None:
+            g.latest.reading, g.latest.estimate = reading, g.bracelet.estimate
+        self._apply_rules(g)
+        self._log(g, "Bracelet worn again. Current estimate resumed; checkout breath test still required.")
 
     def return_bracelet(self, gid: int) -> None:
         g = self.get(gid)
         if g.kiosk.returned:
             raise ValueError("Bracelet already returned")
-        g.kiosk.damaged = not g.bracelet.skin_contact
+        g.kiosk.damaged = not g.bracelet.clasp_intact
         g.kiosk.returned = True
         g.bracelet.returned = True
         if g.kiosk.damaged:
@@ -261,7 +278,9 @@ class Venue:
             "access": g.access.kind, "access_label": g.access.label, "slot": g.access.slot,
             "status": g.status.value, "why": g.why, "check_in": g.check_in,
             "bracelet": g.bracelet.condition, "skin_contact": g.bracelet.skin_contact,
-            "reading": None if not last or last.reading is None else round(last.reading, 4),
+            "reading": None if g.bracelet.last_reading is None else round(g.bracelet.last_reading, 4),
+            "reading_at": g.last_reading_at,
+            "reading_paused": not g.bracelet.skin_contact and not g.kiosk.returned,
             "true_bac": None if not last else round(last.bac, 4),
             "slope": g.slope(self.t), "drinks_served": sum(d.served for d in g.drinks),
             "kiosk": g.kiosk.__dict__, "release_msg": g.access.release_message(),
@@ -275,6 +294,7 @@ class Venue:
     def _tamper(self, g: Guest, kind: str) -> None:
         if kind == "remove":
             g.bracelet.remove()
+            self._log(g, "Bracelet removed for a break. Readings paused; last reading retained. Vehicle stays in custody.")
         elif kind == "break":
             g.bracelet.break_clasp()
         else:

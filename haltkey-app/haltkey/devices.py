@@ -23,6 +23,7 @@ class TransdermalBracelet:
         self.clasp_intact = True
         self.returned = False
         self._estimate = 0.0
+        self.last_reading: Optional[float] = None
 
     @property
     def skin_contact(self) -> bool:
@@ -42,6 +43,13 @@ class TransdermalBracelet:
     def remove(self) -> None:
         self.on_wrist = False
 
+    def wear(self) -> None:
+        if self.returned or not self.clasp_intact:
+            raise ValueError("A returned or broken bracelet cannot be worn again")
+        if self.on_wrist:
+            raise ValueError("Bracelet is already on the wrist")
+        self.on_wrist = True
+
     def break_clasp(self) -> None:
         self.clasp_intact = False
 
@@ -51,7 +59,8 @@ class TransdermalBracelet:
             return None
         self._estimate += (lagged_bac - self._estimate) / config.SENSOR_SMOOTHING_MIN
         noise = rng.uniform(-config.SENSOR_NOISE_PCT / 2, config.SENSOR_NOISE_PCT / 2)
-        return max(0.0, self._estimate + noise)
+        self.last_reading = max(0.0, self._estimate + noise)
+        return self.last_reading
 
 
 @dataclass

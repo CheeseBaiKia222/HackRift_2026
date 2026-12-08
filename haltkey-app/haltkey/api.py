@@ -168,6 +168,13 @@ def tamper(gid: int, body: TamperIn):
     return {"ok": True}
 
 
+@app.post("/api/guests/{gid}/bracelet/wear")
+def wear_bracelet(gid: int):
+    with sim.lock:
+        sim.venue.wear_bracelet(gid)
+    return {"ok": True}
+
+
 @app.post("/api/guests/{gid}/kiosk/return")
 def kiosk_return(gid: int):
     with sim.lock:
