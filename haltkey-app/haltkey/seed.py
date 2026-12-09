@@ -30,3 +30,18 @@ def build_demo_venue(seed: Optional[int] = None, prerun_minutes: int = 70) -> Ve
         g.tamper_at = s.get("tamper")
     v.advance(prerun_minutes)
     return v
+
+
+# Scripted guest for the on-stage demo (static/demo.js). Made-up name and plate.
+STORY_GUEST = dict(name="Ryan Koh", plate="SGX 2026 K", weight_kg=75, sex="male", access="locker")
+
+
+def build_story_venue(seed: Optional[int] = None):
+    """Demo venue plus one fresh guest for the scripted story. Returns (venue, guest)."""
+    v = build_demo_venue(seed=seed)
+    for g in v.guests.values():
+        g.tamper_at = None          # keep background guests from raising alerts mid-story
+    g = v.check_in(STORY_GUEST["name"], STORY_GUEST["weight_kg"], STORY_GUEST["sex"],
+                   STORY_GUEST["access"], plate=STORY_GUEST["plate"], at=v.t + 1)
+    v.advance(1)
+    return v, g

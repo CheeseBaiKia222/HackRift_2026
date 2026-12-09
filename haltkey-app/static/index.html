@@ -23,9 +23,24 @@
       <button class="btn" id="audience-guest" aria-pressed="true">Guest app</button>
       <button class="btn" id="audience-security" aria-pressed="false">Security view</button>
     </div>
-    <span class="demo-badge">Simulated data &amp; devices</span>
+    <div class="header-end">
+      <button class="btn on" id="demoStart" type="button">▶ Demo mode</button>
+      <span class="demo-badge">Simulated data &amp; devices</span>
+    </div>
   </div>
 </header>
+
+<section class="demo-bar" id="demoBar" role="region" aria-label="Scripted demo" hidden>
+  <div class="wrap demo-bar-inner">
+    <span class="demo-step" id="demoStep"></span>
+    <div class="demo-caption" aria-live="polite"><b id="demoTitle"></b><p id="demoText"></p></div>
+    <div class="demo-btns">
+      <button class="btn" id="demoAuto" type="button" aria-pressed="false">Auto-play</button>
+      <button class="btn on" id="demoNext" type="button">Next ▶</button>
+      <button class="btn" id="demoExit" type="button">Exit demo</button>
+    </div>
+  </div>
+</section>
 
 <nav class="view-nav security-only" aria-label="Venue sections">
   <div class="wrap view-tabs" role="tablist" aria-label="Venue sections">
@@ -122,18 +137,20 @@
     </div>
     <div class="cctv-grid">
       <article class="cctv-camera">
-        <div class="row"><h3 id="camera-1">Camera 01 · Level 1</h3><span class="small mut">Recorded</span></div>
-        <video data-cctv controls playsinline loop preload="metadata" aria-labelledby="camera-1">
-          <source src="CCTV/ClubLvl1.mp4" type="video/mp4">
+        <div class="row"><h3 id="camera-1">Camera 01 · Level 1</h3><span class="chip warn">YOLO11 · crowd count</span></div>
+        <video data-cctv data-crowd="lvl1" controls playsinline loop preload="metadata" aria-labelledby="camera-1">
+          <source src="CCTV/ClubLvl1_ai.mp4" type="video/mp4">
           Your browser does not support video playback.
         </video>
+        <div class="crowd" id="crowd-lvl1" aria-live="polite"></div>
       </article>
       <article class="cctv-camera">
-        <div class="row"><h3 id="camera-2">Camera 02 · Level 2</h3><span class="small mut">Recorded</span></div>
-        <video data-cctv controls playsinline loop preload="metadata" aria-labelledby="camera-2">
-          <source src="CCTV/ClubLvl2.mp4" type="video/mp4">
+        <div class="row"><h3 id="camera-2">Camera 02 · Level 2</h3><span class="chip warn">YOLO11 · crowd count</span></div>
+        <video data-cctv data-crowd="lvl2" controls playsinline loop preload="metadata" aria-labelledby="camera-2">
+          <source src="CCTV/ClubLvl2_ai.mp4" type="video/mp4">
           Your browser does not support video playback.
         </video>
+        <div class="crowd" id="crowd-lvl2" aria-live="polite"></div>
       </article>
       <article class="cctv-camera">
         <div class="row"><h3 id="camera-3">Camera 03 · Car park</h3><span class="chip warn">YOLO11 · AI detection</span></div>
@@ -150,6 +167,7 @@
         </div>
       </article>
     </div>
+    <p class="small mut crowd-note">Club cameras count people anonymously: YOLO11 gives each person a tracking number only. No face recognition, no names. Names in Haltkey come from bracelet check-in, never from cameras.</p>
     <div class="camera-footer"><span>Quayside Social</span><span>Playback pauses when you leave CCTV.</span></div>
   </div>
 </section>
@@ -209,5 +227,6 @@
 
 <script src="tracking.js"></script>
 <script src="app.js"></script>
+<script src="demo.js"></script>
 </body>
 </html>

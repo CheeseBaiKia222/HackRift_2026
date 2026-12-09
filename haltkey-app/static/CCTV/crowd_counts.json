@@ -1,0 +1,186 @@
+{
+  "model": "yolo11s",
+  "tracker": "bytetrack",
+  "conf": 0.35,
+  "imgsz": 1280,
+  "identity": "none: tracking numbers only, no face recognition",
+  "smoothing": "1 s rolling median of people in view",
+  "cameras": {
+    "lvl1": {
+      "label": "Level 1",
+      "source": "ClubLvl1.mp4",
+      "video": "ClubLvl1_ai.mp4",
+      "codec": "avc1",
+      "fps": 24.0,
+      "frames": 320,
+      "duration_s": 13.33,
+      "limit": 30,
+      "busy_from": 22.5,
+      "peak": 31,
+      "average": 28.5,
+      "tracks_seen": 109,
+      "counts": [
+        [
+          0.0,
+          28
+        ],
+        [
+          0.5,
+          28
+        ],
+        [
+          1.0,
+          29
+        ],
+        [
+          1.5,
+          28
+        ],
+        [
+          2.0,
+          29
+        ],
+        [
+          2.5,
+          29
+        ],
+        [
+          3.0,
+          28
+        ],
+        [
+          3.5,
+          27
+        ],
+        [
+          4.0,
+          27
+        ],
+        [
+          4.5,
+          26
+        ],
+        [
+          5.0,
+          26
+        ],
+        [
+          5.5,
+          27
+        ],
+        [
+          6.0,
+          27
+        ],
+        [
+          6.5,
+          29
+        ],
+        [
+          7.0,
+          31
+        ],
+        [
+          7.5,
+          29
+        ],
+        [
+          8.0,
+          29
+        ],
+        [
+          8.5,
+          27
+        ],
+        [
+          9.0,
+          28
+        ],
+        [
+          9.5,
+          30
+        ],
+        [
+          10.0,
+          29
+        ],
+        [
+          10.5,
+          29
+        ],
+        [
+          11.0,
+          29
+        ],
+        [
+          11.5,
+          29
+        ],
+        [
+          12.0,
+          30
+        ],
+        [
+          12.5,
+          31
+        ],
+        [
+          13.0,
+          29
+        ]
+      ]
+    },
+    "lvl2": {
+      "label": "Level 2",
+      "source": "ClubLvl2.mp4",
+      "video": "ClubLvl2_ai.mp4",
+      "codec": "avc1",
+      "fps": 24.0,
+      "frames": 99,
+      "duration_s": 4.12,
+      "limit": 30,
+      "busy_from": 22.5,
+      "peak": 23,
+      "average": 21.5,
+      "tracks_seen": 53,
+      "counts": [
+        [
+          0.0,
+          20
+        ],
+        [
+          0.5,
+          22
+        ],
+        [
+          1.0,
+          23
+        ],
+        [
+          1.5,
+          23
+        ],
+        [
+          2.0,
+          22
+        ],
+        [
+          2.5,
+          21
+        ],
+        [
+          3.0,
+          21
+        ],
+        [
+          3.5,
+          21
+        ],
+        [
+          4.0,
+          21
+        ]
+      ]
+    }
+  }
+}

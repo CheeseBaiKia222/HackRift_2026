@@ -13,7 +13,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .seed import build_demo_venue
+from .models import Status
+from .seed import build_demo_venue, build_story_venue
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 TICK_SECONDS = 0.25
@@ -110,6 +111,12 @@ class AlternativeIn(BaseModel):
     choice: Literal["ride", "driver", "overnight"]
 
 
+class DemoAdvanceIn(BaseModel):
+    guest_id: int
+    until: Literal["nudge", "locked"]
+    max_minutes: int = Field(240, ge=1, le=600)
+
+
 class AlertAckIn(BaseModel):
     staff_id: str = Field(max_length=40)
 
@@ -146,6 +153,30 @@ def reset():
     with sim.lock:
         sim.reset()
     return {"ok": True}
+
+
+# -- scripted demo (static/demo.js) --------------------------------------------
+@app.post("/api/demo/start")
+def demo_start():
+    """Fresh venue with the story guest; clock paused so the presenter sets the pace."""
+    with sim.lock:
+        sim.reset()
+        sim.venue, g = build_story_venue()
+        sim.speed = 0
+        return {"guest_id": g.id, "t": sim.venue.t}
+
+
+@app.post("/api/demo/advance")
+def demo_advance(body: DemoAdvanceIn):
+    """Advance minute by minute until the guest is nudged or locked (or max_minutes pass)."""
+    with sim.lock:
+        v = sim.venue
+        g = v.get(body.guest_id)
+        reached = lambda: g.nudge_active if body.until == "nudge" else g.status == Status.LOCKED
+        start = v.t
+        while not reached() and v.t - start < body.max_minutes:
+            v.advance(1)
+        return {"reached": reached(), "minutes": v.t - start, "t": v.t}
 
 
 @app.post("/api/settings")
