@@ -61,8 +61,15 @@
   <div class="page-heading"><div><h2 id="audienceTitle">Guest app</h2><p id="audienceDescription">The patron’s view of their bracelet, vehicle access and journey home.</p></div><span class="small mut">Quayside Social · Demo venue</span></div>
   <div class="main">
   <section class="guest-preview guest-only" aria-label="Guest app">
-    <div class="guest-heading"><h3>Your session</h3><span>Selected guest</span></div>
-    <div class="phone"><div class="notch"></div><div class="scr" id="phone"></div></div>
+    <div class="guest-heading"><h3>Your session</h3><span>Selected guest</span><button class="intro-replay" id="introReplay" type="button">Replay intro</button></div>
+    <div class="phone"><div class="notch"></div><div class="scr" id="phone" tabindex="-1"></div>
+      <section class="guest-intro" id="guestIntro" aria-label="Haltkey welcome video" hidden>
+        <video id="guestIntroVideo" muted playsinline preload="metadata" poster="guest-startup-poster.png" aria-label="Haltkey: wear your bracelet, keep vehicle access secure, then return, test and collect">
+          <source src="guest-startup.mp4" type="video/mp4">
+        </video>
+        <div class="intro-actions"><button class="btn" id="introPlay" type="button" hidden>Play intro</button><button class="btn" id="introSkip" type="button">Skip intro</button></div>
+      </section>
+    </div>
   </section>
 
 <div class="right security-only">
@@ -238,6 +245,7 @@
 
 <script src="tracking.js"></script>
 <script src="app.js"></script>
+<script src="intro.js"></script>
 <script src="demo.js"></script>
 </body>
 </html>

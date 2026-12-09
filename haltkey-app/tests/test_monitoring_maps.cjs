@@ -28,7 +28,7 @@ assert.ok(videos.every(video=>video.volume===.1));
 const pauses=videos[0].pauses;
 context.test.selectView(tabs[3]);assert.equal(videos[0].pauses,pauses);
 context.test.selectView(tabs[2]);assert.ok(videos.every(video=>video.pauses===pauses+1));
-assert.equal((html.match(/<video /g)||[]).length,3);
+assert.equal((html.match(/<video data-cctv/g)||[]).length,3);
 for(const filename of ['ClubLvl1.mp4','ClubLvl2.mp4','Carpark_CCTV.mp4']) assert.ok(html.includes('CCTV/'+filename));
 console.log('PASS: three CCTV sources, 10% default volume and pause when leaving CCTV.');
 state.guests[0].status='ride';state.guests[0].ride_eta=90;context.test.render();
