@@ -90,7 +90,7 @@ pip install -r requirements.txt
 python -m haltkey
 ```
 
-Open http://127.0.0.1:8000 and click **▶ Demo mode**. It plays one guest's night in 11 captioned
+Open http://127.0.0.1:8000 and click **▶ Demo mode**. It plays one guest's night in 12 captioned
 steps on the live app: press **Next ▶** (or space) to advance, **Auto-play** for hands-free, **Exit
 demo** to explore freely.
 
