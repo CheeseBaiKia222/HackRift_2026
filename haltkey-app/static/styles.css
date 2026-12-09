@@ -68,6 +68,9 @@ select:hover, input:hover { border-color: #61738c; }
 .view-tab svg { width: 18px; height: 18px; }
 .view-tab:hover { color: var(--ink); }
 .view-tab[aria-selected=true] { color: var(--teal); border-bottom-color: var(--teal); }
+.view-link { flex-shrink: 0; display: flex; align-items: center; gap: 9px; margin-left: auto; min-height: 60px; padding: 14px 2px; color: var(--mut); font-size: 14px; font-weight: 500; white-space: nowrap; text-decoration: none; border-bottom: 3px solid transparent; }
+.view-link svg { width: 18px; height: 18px; }
+.view-link:hover { color: var(--ink); border-bottom-color: var(--line); }
 .sim-toolbar { padding-block: 18px; background: #0a101a; border-bottom: 1px solid var(--line); }
 .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
 .clock-group, .policy-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -441,3 +444,8 @@ body.demo-running #simControls .simbar, body.demo-running .audience-switch { opa
 .intro-actions .btn { background: rgb(14 21 32 / 90%); }
 .intro-replay { padding: 4px 0; background: none; border: 0; color: var(--mut); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .intro-replay:hover { color: var(--ink); }
+
+/* Bracelet picture in the guest app; its status light follows the session */
+.bracelet-card { display: grid; grid-template-columns: 68px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.bracelet-card > * { grid-column: 2; }
+.bracelet-card > .bracelet-thumb { grid-column: 1; grid-row: 1 / span 4; width: 68px; height: auto; align-self: center; }

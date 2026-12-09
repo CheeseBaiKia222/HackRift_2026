@@ -277,3 +277,11 @@ Run the map checks with `node tests/test_monitoring_maps.cjs`.
 ## Car park states
 
 The standard spaces A01–E18 and F01–F16 use the provided LotAssets: grey occupied, red locked, green free. Each checked-in vehicle receives a unique bay; alcohol/predictive/tamper locks turn its bay red. Ride-home, designated-driver-pending and overnight choices retain the occupied locked bay. In this conceptual demo, successful vehicle release also represents departure and frees the bay for another check-in. Occupied bay buttons open patron details. Accessible/EV/motorcycle spaces are not allocated by this demo. Restart the Python server to enable authoritative bay assignment; older APIs use a display-only fallback.
+
+## Bracelet 3D viewer
+
+`static/bracelet/` is an interactive 3D model of the bracelet, served at `/bracelet/`
+(Security view → **Bracelet 3D**). It loads three.js from jsDelivr, so it needs internet.
+`bracelet-ok.webp` and `bracelet-locked.webp` are the pictures in the guest app's Bracelet card;
+the one shown follows the session (coral when the car is locked or the clasp was broken).
+Renders for the README are in `docs/bracelet/`.
