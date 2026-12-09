@@ -154,6 +154,14 @@ def skip(body: SkipIn):
         return {"t": sim.venue.t}
 
 
+@app.post("/api/clock/morning")
+def skip_to_morning():
+    """Jump to 07:00 the next morning, when held cars can be collected."""
+    with sim.lock:
+        sim.venue.skip_to_morning()
+        return {"t": sim.venue.t}
+
+
 @app.post("/api/reset")
 def reset():
     with sim.lock:
@@ -243,6 +251,12 @@ def kiosk_return(gid: int):
 def kiosk_breath(gid: int):
     with sim.lock:
         return sim.venue.breath_test(gid)
+
+
+@app.post("/api/guests/{gid}/kiosk/morning")
+def kiosk_morning(gid: int):
+    with sim.lock:
+        return sim.venue.morning_pickup(gid)
 
 
 @app.post("/api/guests/{gid}/kiosk/driver-test")

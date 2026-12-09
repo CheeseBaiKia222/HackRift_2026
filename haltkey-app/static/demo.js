@@ -95,6 +95,17 @@ const STEPS = [
     text: () => `${first()} books a ride from the app. His car stays safe overnight and he collects it tomorrow ` +
       'with a sober reading.' },
 
+  { title: 'Next morning: sober pickup',
+    run: async () => {
+      await api('/clock/morning', {});
+      await api(G('/kiosk/morning'), {});
+      show('security', 'tab-operations', 'kiosk');
+    },
+    text: () => { const g = me(), k = g.kiosk;
+      return `At ${hm(hk.state.t)} the next morning, ${first()} comes back for his car. He blows ${pc(k.breath_pct)}, ` +
+        (g.status === 'released' ? 'well under the limit, and his key is released. The loop closes with a sober driver.'
+          : 'still over the limit, so the car stays held until a retest passes.'); } },
+
   { title: 'One night, four layers of protection',
     run: async () => show('security', 'tab-operations', 'kpis'),
     text: () => 'AI nudge before the limit → car locked before the car park → camera alert at the car → ' +

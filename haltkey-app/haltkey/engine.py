@@ -12,6 +12,12 @@ from .models import STUCK, Alert, Drink, Event, HistPoint, KioskState, Status
 from .physiology import Body, minutes_until_below
 
 
+def clock_label(t: int) -> str:
+    """Venue clock time (HH:MM) for simulated minute t."""
+    m = (config.START_MINUTE_OF_DAY + t) % 1440
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
 class Guest:
     def __init__(self, gid: int, name: str, plate: str, weight_kg: float, sex: str,
                  access: VehicleAccess, check_in: int) -> None:
@@ -33,6 +39,7 @@ class Guest:
         self.tamper_at: Optional[tuple[int, str]] = None   # scripted tamper for demos
         self.released_at: Optional[int] = None
         self.released_to_driver = False
+        self.collected_from: Optional[str] = None       # "ride" or "overnight": car collected next morning
         self.ride_eta: Optional[int] = None
         self.ride_previous_status: Optional[Status] = None
         self.last_reading_at: Optional[int] = None
@@ -316,7 +323,8 @@ class Venue:
             self._log(g, "Designated driver nominated; awaiting driver breath test.", "ok")
         elif choice == "overnight":
             g.status = Status.OVERNIGHT
-            self._log(g, "Overnight parking booked. Collect from 07:00 with sober reading.", "ok")
+            self._log(g, f"Overnight parking booked. Collect from {clock_label(config.PICKUP_FROM_MIN)} "
+                         "with a sober breath test.", "ok")
         else:
             raise ValueError("choice must be ride, driver or overnight")
 
@@ -345,6 +353,37 @@ class Venue:
         msg = self._release(g)
         self._log(g, f"Driver breath {res.bac_pct:.3f}% — pass. {msg} to designated driver.", "ok")
         return {"passed": True, "bac_pct": res.bac_pct}
+
+    # -- next-morning collection -----------------------------------------
+    def skip_to_morning(self) -> None:
+        """Advance the clock to 07:00, when held cars can be collected."""
+        if self.t >= config.PICKUP_FROM_MIN:
+            raise ValueError(f"It is already past {clock_label(config.PICKUP_FROM_MIN)}")
+        self.advance(config.PICKUP_FROM_MIN - self.t)
+
+    def morning_pickup(self, gid: int) -> dict:
+        """Sober breath test for a guest collecting a car held after a ride home or overnight parking."""
+        g = self.get(gid)
+        if g.status not in (Status.RIDE, Status.OVERNIGHT):
+            raise ValueError("Morning collection is only for cars held after a ride home or overnight parking")
+        if self.t < config.PICKUP_FROM_MIN:
+            raise ValueError(f"Collection opens at {clock_label(config.PICKUP_FROM_MIN)}")
+        if not g.kiosk.returned:
+            raise ValueError("Return the bracelet before the breath test")
+        res = self.breathalyser.measure(g.body.bac, self.rng)
+        g.kiosk.breath_pct, g.kiosk.breath_ug, g.kiosk.breath_t = res.bac_pct, res.breath_ug, self.t
+        if res.bac_pct < self.limit:
+            g.collected_from = g.status.value
+            msg = self._release(g)
+            self._log(g, f"Morning breath {res.bac_pct:.3f}% — pass. {msg}; car collected.", "ok")
+            return {"passed": True, "bac_pct": res.bac_pct, "breath_ug": res.breath_ug}
+        g.failed_breaths += 1
+        self._alert(g, "breath", "security", f"Failed morning breath test: {g.name}",
+                    f"Breath {res.bac_pct:.3f}% (limit {self.limit:.3f}%). Keep {g.plate} held; "
+                    "they can retest later.")
+        self._log(g, f"Morning breath {res.bac_pct:.3f}% — over limit. Car stays held.", "bad")
+        return {"passed": False, "bac_pct": res.bac_pct, "breath_ug": res.breath_ug,
+                "retest_in_min": minutes_until_below(res.bac_pct, self.limit)}
 
     # -- car park camera (YOLO11) ----------------------------------------
     HELD = (Status.LOCKED, Status.VOIDED, Status.RIDE, Status.DRIVER, Status.OVERNIGHT)
@@ -413,6 +452,7 @@ class Venue:
         count = lambda *s: sum(1 for g in gs if g.status in s)  # noqa: E731
         return {
             "venue": self.name, "t": self.t, "start_minute": config.START_MINUTE_OF_DAY,
+            "pickup_from": config.PICKUP_FROM_MIN,
             "limit": self.limit, "predictive": self.predictive,
             "forecast_model": self._model_info(),
             "drinks": {k: {"grams": v[0], "label": v[1]} for k, v in config.DRINKS.items()},
@@ -433,6 +473,11 @@ class Venue:
     # -- end-of-night report ---------------------------------------------
     def _outcome(self, g: Guest) -> tuple[str, str]:
         """(kind, label) for how this guest's night ended, or is ending."""
+        if g.status == Status.RELEASED and g.collected_from == "ride":
+            return ("ride", "Ride home" + (" (booked from AI nudge)" if g.nudge_ride else "")
+                    + "; car collected next morning")
+        if g.status == Status.RELEASED and g.collected_from == "overnight":
+            return ("overnight", "Car parked overnight; collected next morning")
         if g.status == Status.RELEASED:
             return ("driver", "Designated driver took the car") if g.released_to_driver else \
                 ("sober", "Drove home after passing the breath test")
@@ -527,6 +572,7 @@ class Venue:
             "slope": g.slope(self.t), "drinks_served": sum(d.served for d in g.drinks),
             "kiosk": g.kiosk.__dict__, "release_msg": g.access.release_message(),
             "released_at": g.released_at, "released_to_driver": g.released_to_driver,
+            "collected_from": g.collected_from,
             "ride_eta": g.ride_eta,
             "risk": round(g.risk, 3), "forecast_pct": round(g.forecast_pct, 4),
             "nudge": g.nudge_active, "nudge_snooze_until": g.nudge_snooze_until,

@@ -38,6 +38,9 @@ DRINKS = {
 
 # Alternatives offered when a car stays locked.
 RIDE_ETA_MIN = 8
+# Cars held after a ride home or overnight parking can be collected from 07:00 the next
+# morning (11 h after the 20:00 start), with a sober breath test at the kiosk.
+PICKUP_FROM_MIN = 11 * 60
 
 # Made-up staff who can receive alerts. Team "all" sees every alert.
 STAFF = (

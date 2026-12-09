@@ -34,6 +34,12 @@ def run_story(c):
     assert c.post(G + "/alternative", json={"choice": "ride"}).status_code == 200
     s = c.get("/api/state").json()
     assert next(x for x in s["guests"] if x["id"] == gid)["status"] == "ride"
+
+    # Next morning: the story guest is sober and collects his car.
+    c.post("/api/clock/morning")
+    assert c.post(G + "/kiosk/morning").json()["passed"]
+    s = c.get("/api/state").json()
+    assert next(x for x in s["guests"] if x["id"] == gid)["status"] == "released"
     return s
 
 

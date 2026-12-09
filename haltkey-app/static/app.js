@@ -40,6 +40,8 @@ const ST = {monitoring:['Car available at checkout','ok','Monitoring'], locked:[
 const lim = () => S.limit;
 const aiModel = () => S.forecast_model?.kind === 'xgboost';
 const guest = () => S.guests.find(g => g.id === sel) || S.guests[0];
+// Cars held after a ride home or overnight parking can be collected from 07:00 (older servers: never).
+const pickupOpen = () => S.pickup_from != null && S.t >= S.pickup_from;
 function band(v) { const L = lim(); return v == null ? ['No contact','bad'] : v < L * .4 ? ['Clear','ok'] : v < L ? ['Caution','warn'] : ['Over limit','bad']; }
 
 function normalizeGuest(g) {
@@ -60,13 +62,15 @@ function renderPhone() {
   const [t, c] = ST[screenStatus], v = g.reading, [bn, bc] = band(v), k = g.kiosk, L = lim();
   const pos = v == null ? 0 : Math.min(100, v / (L * 1.5) * 100);
   const stuck = ['locked','voided'].includes(g.status) || (k.breath_pct != null && k.breath_pct >= L && g.status === 'monitoring');
+  const pickup = pickupOpen(), collectAt = hm(S.pickup_from ?? 660);
+  const collectNow = 'Good morning. ' + (k.returned ? 'Take a breath test at the kiosk' : 'Return your bracelet and take a breath test at the kiosk') + ' to collect your car.';
   const sub = {monitoring:'Return your bracelet at the kiosk and pass a breath test to collect it.',
     locked:hasTravelPlan ? 'Your vehicle stays in custody. Your travel arrangement is saved. View it or choose another option below.' : `${g.why}. Your car stays safe here. Choose a way home below, or retest at the kiosk later.`,
     voided:'The bracelet clasp was broken. Staff will run a witnessed breath test before release.',
-    released:`${g.release_msg} at ${hm(g.released_at)}. Drive safe.`,
-    ride:`Driver arriving ${g.ride_eta > S.t ? 'in ' + (g.ride_eta - S.t) + ' min' : 'now'}. Your car stays in custody; collect it tomorrow from 07:00 with a sober reading.`,
+    released:g.collected_from ? `${g.release_msg} at ${hm(g.released_at)} after a sober morning breath test. Thanks for getting home safely last night.` : `${g.release_msg} at ${hm(g.released_at)}. Drive safe.`,
+    ride:pickup ? collectNow : `Driver arriving ${g.ride_eta > S.t ? 'in ' + (g.ride_eta - S.t) + ' min' : 'now'}. Your car stays in custody; collect it tomorrow from ${collectAt} with a sober breath test.`,
     driver:'Your nominated driver must pass the kiosk breath test to collect the keys.',
-    overnight:'Car parked overnight. Collect from 07:00 with a sober reading.'}[screenStatus];
+    overnight:pickup ? collectNow : `Car parked overnight. Collect from ${collectAt} with a sober breath test.`}[screenStatus];
   setHTML($('phone'), `<div class="row small mut"><span>${esc(S.venue)}</span><span>${hm(S.t)}</span></div>
   <div class="guest-screen-nav">${travelDetails ? '<button class="btn" data-act="guest-home">← Back to home</button>' : '<span class="small mut">Home</span>'}</div>
   <div><div class="small mut">Hi ${esc(g.name.split(' ')[0])}</div><h3 style="font-size:20px">${esc(g.plate)}</h3></div>
@@ -98,16 +102,20 @@ function renderKiosk() {
   const g = guest(), L = lim(), k = g.kiosk, done = g.status === 'released';
   $('kWho').textContent = `${g.name} · ${g.plate}`;
   const b = k.breath_pct, pass = b != null && b < L, canBlow = ['monitoring','locked','voided'].includes(g.status);
+  const held = ['ride','overnight'].includes(g.status), open = pickupOpen(), collectAt = hm(S.pickup_from ?? 660);
+  const morningFail = held && open && b != null && !pass && k.breath_t >= S.pickup_from;
   const s1 = `<div class="step ${k.returned ? (k.damaged ? 'fail' : 'done') : ''}"><span class="n">1 · Return bracelet</span>
     ${k.returned ? `<b class="${k.damaged ? 'bad' : 'ok'}">${k.damaged ? 'Bracelet clasp damaged' : 'Intact, session closed'}</b>` : `<span class="small mut">Scan the bracelet to close the monitoring session.</span><button class="btn on" data-act="return">Scan bracelet</button>`}</div>`;
   const s2 = `<div class="step ${b == null ? '' : pass ? 'done' : 'fail'}"><span class="n">2 · Breath test</span>
     ${b != null ? `<div class="read ${pass ? 'ok' : 'bad'}">${pc(b)}</div><span class="small mut">${k.breath_ug} µg/100ml breath · at ${hm(k.breath_t)}</span>` : ''}
     ${canBlow ? `<button class="btn ${k.returned ? 'on' : ''}" data-act="breath" ${k.returned ? '' : 'disabled'}>${g.status === 'voided' ? 'Staff-witnessed test' : b != null ? 'Retest' : 'Blow now'}</button>` : ''}
-    ${b != null && !pass && canBlow ? `<span class="small warn">Over ${pc(L)}. Estimated ${g.retest_in_min} min until retest could pass.</span>` : ''}</div>`;
+    ${held && S.pickup_from != null ? `<button class="btn ${k.returned && open ? 'on' : ''}" data-act="morning" ${k.returned && open ? '' : 'disabled'}>${morningFail ? 'Retest' : 'Morning breath test'}</button>
+      ${open ? '' : `<span class="small mut">Collection opens at ${collectAt}.</span>`}` : ''}
+    ${b != null && !pass && (canBlow || morningFail) ? `<span class="small warn">Over ${pc(L)}. Estimated ${g.retest_in_min} min until retest could pass.</span>` : ''}</div>`;
   const s3 = `<div class="step ${done ? 'done' : ''}"><span class="n">3 · Release vehicle</span>
-    ${done ? `<b class="ok">${esc(g.release_msg)}</b><span class="small mut">${g.released_to_driver ? 'Released to designated driver' : 'Released to guest'} at ${hm(g.released_at)}</span>` :
+    ${done ? `<b class="ok">${esc(g.release_msg)}</b><span class="small mut">${g.released_to_driver ? 'Released to designated driver' : g.collected_from ? 'Collected next morning' : 'Released to guest'} at ${hm(g.released_at)}</span>` :
     g.status === 'driver' ? `<span class="small mut">Designated driver must blow under the limit.</span><button class="btn on" data-act="drvtest">Driver breath test</button>` :
-    `<span class="small mut">${['ride','overnight'].includes(g.status) ? 'Held in custody until tomorrow.' : 'Unlocks automatically after steps 1 and 2 pass.'}</span>`}</div>`;
+    `<span class="small mut">${held ? (open ? 'Unlocks after a sober morning breath test.' : `Held in custody until ${collectAt}.`) : 'Unlocks automatically after steps 1 and 2 pass.'}</span>`}</div>`;
   setHTML($('kiosk'), s1 + s2 + s3);
 }
 
@@ -221,7 +229,8 @@ function drawChart() {
   const pts = H.points, L = lim(), x0 = H.check_in, x1 = Math.max(H.t, x0 + 120), ym = Math.max(L * 1.5, ...pts.map(p => p[1])) * 1.1;
   const p = {l:52, r:24, t:10, b:28}, X = t => p.l + (t - x0) / (x1 - x0) * (W - p.l - p.r), Y = v => Ht - p.b - v / ym * (Ht - p.t - p.b);
   const path = i => { let d = '', pen = false; for (const q of pts) { if (q[i] == null) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(q[0]).toFixed(1) + ',' + Y(q[i]).toFixed(1); pen = true; } return d; };
-  const step = W < 520 ? 60 : 30; let ax = '';
+  // Keep time labels at least 64 px apart, also over a whole night (e.g. after Skip to 07:00).
+  const pxPerMin = (W - p.l - p.r) / (x1 - x0), step = [30, 60, 120, 180, 240].find(s => s * pxPerMin >= 64) || 360; let ax = '';
   for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step) ax += `<line x1="${X(t)}" x2="${X(t)}" y1="${p.t}" y2="${Ht - p.b}" stroke="var(--line)"/><text x="${X(t)}" y="${Ht - 8}" fill="var(--mut)" font-size="12" text-anchor="middle">${hm(t)}</text>`;
   for (let v = 0; v <= ym; v += .04) ax += `<text x="${p.l - 8}" y="${Y(v) + 4}" fill="var(--mut)" font-size="12" text-anchor="end">${v.toFixed(2)}%</text>`;
   ch.innerHTML = `${ax}<line x1="${p.l}" x2="${W - p.r}" y1="${Y(L)}" y2="${Y(L)}" stroke="var(--coral)" stroke-width="2"/>
@@ -315,6 +324,8 @@ async function act(a, v) {
     if (a === 'return') await api(G + '/kiosk/return', {});
     if (a === 'breath') await api(G + '/kiosk/breath', {});
     if (a === 'drvtest') await api(G + '/kiosk/driver-test', {});
+    if (a === 'morning') await api(G + '/kiosk/morning', {});
+    if (a === 'to-morning') await api('/clock/morning', {});
     if (a === 'snooze') await api(G + '/nudge/snooze', {});
     if (a === 'ack') await api(`/alerts/${v}/ack`, {staff_id: staffId});
     if (a === 'cancel-ride') { await api(G + '/ride/cancel', {}); guestScreens.delete(g.id); }

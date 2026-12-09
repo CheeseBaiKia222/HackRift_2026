@@ -29,7 +29,7 @@ pytest -q
 
 ## Demo mode (for the pitch)
 
-Click **▶ Demo mode** in the header. A caption bar walks through one guest's night in 11 steps,
+Click **▶ Demo mode** in the header. A caption bar walks through one guest's night in 12 steps,
 driving the real app (nothing is pre-recorded):
 
 1. Ryan checks in; his car key goes into the locker.
@@ -41,8 +41,9 @@ driving the real app (nothing is pre-recorded):
 7. Car park camera: **YOLO11** sees someone at his locked car and alerts security.
 8. Kiosk: bracelet returned, **breath test fails** (about 0.10%).
 9. He books a ride; the car stays overnight.
-10. Recap of the four layers.
-11. The venue's **end-of-night report**.
+10. **Next morning** (07:00): sober breath test, car collected.
+11. Recap of the four layers.
+12. The venue's **end-of-night report**.
 
 Press **Next ▶**, the space bar or → to advance, **Auto-play** for a hands-free run (9 s per step,
 good for recording a backup video), and **Exit demo** or Esc to hand the app back with the clock
@@ -88,6 +89,7 @@ haltkey-app/
 | Tamper | Broken clasp → session voided, staff-witnessed breath test required; rewearing blocked |
 | Kiosk | Return bracelet → breath test (current BAC, ±0.002 %) → release if under limit |
 | Alternatives | Ride home, designated driver (must pass own breath test), or overnight parking |
+| Next-morning pickup | After a ride home or overnight parking, the car is held until 07:00. Then the guest returns the bracelet (if not already) and takes a breath test at the kiosk: pass releases the car, fail keeps it held for a retest. **Skip to 07:00** in Demo controls jumps the clock there |
 
 Breath readings are also shown in µg/100 ml breath (0.08 % BAC ≈ 35 µg, Singapore's breath limit).
 
@@ -216,6 +218,7 @@ not fire-code capacities. Crowding shows on the CCTV tab only; it does not raise
 | GET | `/api/report` | — (end-of-night report) |
 | POST | `/api/clock` | `{"speed": 0 \| 10 \| 60 \| 300}` |
 | POST | `/api/clock/skip` | `{"minutes": 30}` |
+| POST | `/api/clock/morning` | — (jump to 07:00 next morning) |
 | POST | `/api/reset` | — |
 | POST | `/api/settings` | `{"limit": 0.08 \| 0.05 \| 0.03, "predictive": true}` |
 | POST | `/api/guests` | `{"name", "weight_kg", "sex": "male\|female", "access": "locker\|digital\|gate"}` |
@@ -226,6 +229,7 @@ not fire-code capacities. Crowding shows on the CCTV tab only; it does not raise
 | POST | `/api/guests/{id}/kiosk/return` | — |
 | POST | `/api/guests/{id}/kiosk/breath` | — |
 | POST | `/api/guests/{id}/kiosk/driver-test` | — |
+| POST | `/api/guests/{id}/kiosk/morning` | — (next-morning breath test for a car held after a ride or overnight parking) |
 | POST | `/api/cctv/approach` | `{"guest_id": 1, "person_track": 94}` (car park camera saw someone at this car) |
 | POST | `/api/guests/{id}/nudge/snooze` | — (hides the nudge for 20 min) |
 | POST | `/api/guests/{id}/alternative` | `{"choice": "ride\|driver\|overnight"}` |
