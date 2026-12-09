@@ -102,3 +102,49 @@ def test_morning_pickup_over_http():
         assert s["pickup_from"] == config.PICKUP_FROM_MIN
         assert g["status"] == "released" and g["collected_from"] == "ride"
     sim.reset()
+
+
+@pytest.mark.parametrize("choice", ["ride", "overnight"])
+def test_previous_passing_result_does_not_release_an_intoxicated_collector(choice):
+    v, g = held_guest(choice)
+    bay = g.parking_bay
+    v.skip_to_morning()
+    g.kiosk.breath_pct, g.kiosk.breath_t = 0.0, 120  # A previous result, not this pickup.
+    g.body.body_g = 0.12 * g.body.grams_per_pct
+    result = v.morning_pickup(g.id)
+    assert not result["passed"] and g.kiosk.breath_t == config.PICKUP_FROM_MIN
+    assert g.status.value == choice and g.access.locked and g.parking_bay == bay
+    v.advance(360)
+    assert v.morning_pickup(g.id)["passed"]
+    assert not g.access.locked and g.parking_bay is None
+    assert g.collected_from == choice
+    assert all(a.closed_at is not None for a in v.alerts.values())
+    assert v.report()["guests"][0]["outcome"] == choice
+
+
+def test_failed_pickup_demo_can_be_replayed_and_completed_over_http():
+    try:
+        with TestClient(app) as c:
+            for _ in range(2):
+                result = c.post("/api/demo/morning-retest")
+                assert result.status_code == 200
+                gid = result.json()["guest_id"]
+                state = c.get("/api/state").json()
+                assert state["speed"] == 0 and state["t"] == config.PICKUP_FROM_MIN
+                assert len(state["guests"]) == 1
+                guest = state["guests"][0]
+                bay = guest["parking_bay"]
+                assert guest["kiosk"]["returned"]
+                assert guest["kiosk"]["breath_t"] < config.PICKUP_FROM_MIN
+                pickup = f"/api/guests/{gid}/kiosk/morning"
+                failure = c.post(pickup).json()
+                assert not failure["passed"]
+                guest = c.get("/api/state").json()["guests"][0]
+                assert guest["parking_bay"] == bay and guest["status"] == "overnight"
+                minutes = min(600, max(30, failure["retest_in_min"] + 30))
+                assert c.post("/api/clock/skip", json={"minutes":minutes}).status_code == 200
+                assert c.post(pickup).json()["passed"]
+                guest = c.get("/api/state").json()["guests"][0]
+                assert guest["parking_bay"] is None and guest["collected_from"] == "overnight"
+    finally:
+        sim.reset()

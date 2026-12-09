@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from . import config
 from .engine import Venue
 
 SAMPLE_GUESTS = [
@@ -44,4 +45,18 @@ def build_story_venue(seed: Optional[int] = None):
     g = v.check_in(STORY_GUEST["name"], STORY_GUEST["weight_kg"], STORY_GUEST["sex"],
                    STORY_GUEST["access"], plate=STORY_GUEST["plate"], at=v.t + 1)
     v.advance(1)
+    return v, g
+
+
+def build_morning_retest_venue():
+    """A repeatable late-drinking scenario: collection is open, but the guest is not sober."""
+    v = Venue(seed=7)
+    g = v.check_in("Morning demo guest", 75, "male", "locker", plate="SMD 700 A")
+    for minute in (560, 570, 580, 590):
+        v.schedule_drink(g.id, minute, "cocktail")
+    v.advance(600)  # 06:00: fail checkout and arrange overnight parking.
+    v.return_bracelet(g.id)
+    v.breath_test(g.id)
+    v.choose_alternative(g.id, "overnight")
+    v.advance(config.PICKUP_FROM_MIN - v.t)
     return v, g
