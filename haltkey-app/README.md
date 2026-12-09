@@ -289,6 +289,14 @@ remain held. Then click **Advance to retest (demo)** and **Retest** to complete 
 The advance button only moves simulation time; a fresh passing test still releases the car.
 The existing scripted demo keeps its successful next-morning pickup sequence.
 
+## Vehicle plates at check-in
+
+Check-in accepts an optional vehicle licence plate (up to 20 characters). Plates are
+converted to uppercase with extra whitespace removed; letters, digits, spaces and single
+hyphens are supported. **Randomise** fills an editable demo plate. Leaving the field blank
+keeps the existing automatic demo plate generation. Demo plates are illustrative and do
+not verify a vehicle registration. The API accepts the optional `plate` field on `POST /api/guests`.
+
 ## Car park states
 
 The standard spaces A01–E18 and F01–F16 use the provided LotAssets: grey occupied, red locked, green free. Each checked-in vehicle receives a unique bay; alcohol/predictive/tamper locks turn its bay red. Ride-home, designated-driver-pending and overnight choices retain the occupied locked bay. In this conceptual demo, successful vehicle release also represents departure and frees the bay for another check-in. Occupied bay buttons open patron details. Accessible/EV/motorcycle spaces are not allocated by this demo. Restart the Python server to enable authoritative bay assignment; older APIs use a display-only fallback.

@@ -426,9 +426,20 @@ const pickRow = e => { const r = e.target.closest('tr[data-id]'); if (r) { sel =
 $('rows').addEventListener('click', pickRow); $('rows').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickRow(e); } });
 $('limit').addEventListener('change', async () => { try { await api('/settings', {limit: +$('limit').value}); refresh(); } catch (e) { toast(e.message); } });
 $('pred').addEventListener('change', async () => { try { await api('/settings', {predictive: $('pred').checked}); refresh(); } catch (e) { toast(e.message); } });
+$('ciRandomPlate').addEventListener('click', () => {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ', suffixes = 'ABCDEHJKLMPRSTUXYZ';
+  $('ciPlate').value = `S${letters[Math.floor(Math.random() * letters.length)]}K ${100 + Math.floor(Math.random() * 9800)} ${suffixes[Math.floor(Math.random() * suffixes.length)]}`;
+  $('ciPlate').setCustomValidity('');
+});
+$('ciPlate').addEventListener('input', () => $('ciPlate').setCustomValidity(''));
 $('ci').addEventListener('submit', async e => { e.preventDefault();
-  try { const r = await api('/guests', {name: $('ciName').value.trim(), weight_kg: +$('ciW').value || 70, sex: $('ciS').value, access: $('ciA').value});
-    sel = r.id; $('ciName').value = ''; refresh(); } catch (err) { toast(err.message); } });
+  const plate = $('ciPlate').value.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (plate && !/^[A-Z0-9]+(?:[ -][A-Z0-9]+)*$/.test(plate)) {
+    $('ciPlate').setCustomValidity('Use letters and numbers, separated by spaces or single hyphens.');
+    $('ciPlate').reportValidity(); return;
+  }
+  try { const r = await api('/guests', {name: $('ciName').value.trim(), weight_kg: +$('ciW').value || 70, sex: $('ciS').value, access: $('ciA').value, plate: plate || null});
+    sel = r.id; $('ciName').value = ''; $('ciPlate').value = ''; refresh(); } catch (err) { toast(err.message); } });
 
 function selectAudience(audience) {
   if (audience !== 'guest' && $('driverContactDialog').open) $('driverContactDialog').close();
