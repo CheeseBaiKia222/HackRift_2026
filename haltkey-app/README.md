@@ -29,7 +29,7 @@ pytest -q
 
 ## Demo mode (for the pitch)
 
-Click **▶ Demo mode** in the header. A caption bar walks through one guest's night in 10 steps,
+Click **▶ Demo mode** in the header. A caption bar walks through one guest's night in 11 steps,
 driving the real app (nothing is pre-recorded):
 
 1. Ryan checks in; his car key goes into the locker.
@@ -42,6 +42,7 @@ driving the real app (nothing is pre-recorded):
 8. Kiosk: bracelet returned, **breath test fails** (about 0.10%).
 9. He books a ride; the car stays overnight.
 10. Recap of the four layers.
+11. The venue's **end-of-night report**.
 
 Press **Next ▶**, the space bar or → to advance, **Auto-play** for a hands-free run (9 s per step,
 good for recording a backup video), and **Exit demo** or Esc to hand the app back with the clock
@@ -159,6 +160,26 @@ plates come from check-in, not from the video. The footage is recorded and repla
 not a live feed. **Licence:** `ultralytics` (YOLO11) is AGPL-3.0; a commercial product would
 need an Ultralytics licence or another detector.
 
+## End-of-night report
+
+The **Night report** tab (Security view) sums up the night for the venue, live from the
+simulation (`GET /api/report`, `Venue.report()` in `engine.py`):
+
+- **Headline:** cars released over the limit (always 0: every release needs a passed breath
+  test), guests held back from driving at risk (car locked, or a ride booked from a nudge),
+  guests home safe, guests checked in.
+- **AI early warning:** nudges sent, rides booked from a nudge, average minutes between the nudge
+  and the lock, predictive versus reading-only locks.
+- **Safety and staff:** cars locked, tamper locks, failed breath tests, YOLO11 camera alerts,
+  staff alerts answered and median response time.
+- **How guests got home:** drove home sober, ride, designated driver, overnight, still at venue;
+  bracelets returned intact for reuse.
+- **Guest by guest:** drinks, peak bracelet reading, nudge time, lock time and reason, last
+  breath test, outcome.
+
+"Held back at risk" includes predictive locks, so it can include a guest who would have stayed
+under the limit (Priya in the sample data); the breath test at checkout settles it.
+
 ## AI crowd monitoring (YOLO11)
 
 Cameras 01 and 02 (Level 1 and Level 2) play club footage processed by **YOLO11s + ByteTrack**,
@@ -192,6 +213,7 @@ not fire-code capacities. Crowding shows on the CCTV tab only; it does not raise
 |---|---|---|
 | GET | `/api/state` | — |
 | GET | `/api/guests/{id}/history` | — |
+| GET | `/api/report` | — (end-of-night report) |
 | POST | `/api/clock` | `{"speed": 0 \| 10 \| 60 \| 300}` |
 | POST | `/api/clock/skip` | `{"minutes": 30}` |
 | POST | `/api/reset` | — |

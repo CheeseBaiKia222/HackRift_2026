@@ -43,6 +43,11 @@ class Guest:
         self.nudge_snooze_until: Optional[int] = None
         self.nudges_sent = 0
         self.nudge_ride = False                          # ride booked from a nudge
+        # For the end-of-night report.
+        self.first_nudge_at: Optional[int] = None
+        self.locked_at: Optional[int] = None             # first time the car was locked or voided
+        self.lock_kind: Optional[str] = None             # "predicted", "reading", "breath" or "tamper"
+        self.failed_breaths = 0
 
     # -- history helpers -------------------------------------------------
     def point_at(self, t: int) -> Optional[HistPoint]:
@@ -150,6 +155,7 @@ class Venue:
         if g.status in (Status.MONITORING, Status.LOCKED) and not g.bracelet.clasp_intact:
             g.status = Status.VOIDED
             g.why = "Bracelet clasp broken — staff review required"
+            self._mark_locked(g, "tamper")
             what = "clasp broken" if g.bracelet.condition == "broken" else "removed"
             self._log(g, f"Tamper alert: bracelet {what}. Session voided, car locked.", "bad")
             self._alert(g, "tamper", "security", f"Bracelet broken: {g.name}",
@@ -169,7 +175,7 @@ class Venue:
             if projected >= self.limit:
                 self._lock(g, f"Projected to pass limit within {config.PREDICT_HORIZON_MIN} min",
                            f"Predictive lock: trend projects {projected:.3f}% "
-                           f"within {config.PREDICT_HORIZON_MIN} min.")
+                           f"within {config.PREDICT_HORIZON_MIN} min.", kind="predicted")
 
     # -- early-warning nudge ----------------------------------------------
     def forecast(self, g: Guest) -> tuple[float, float]:
@@ -190,6 +196,8 @@ class Venue:
         active = eligible and not snoozed and g.risk >= config.NUDGE_RISK
         if active and not g.nudge_active:
             g.nudges_sent += 1
+            if g.first_nudge_at is None:
+                g.first_nudge_at = self.t
             self._log(g, f"AI nudge sent: {g.risk:.0%} risk of passing the limit within "
                          f"{config.PREDICT_HORIZON_MIN} min. Ride home offered.")
         g.nudge_active = active
@@ -271,6 +279,8 @@ class Venue:
             return {"passed": True, "bac_pct": res.bac_pct, "breath_ug": res.breath_ug}
         if g.status == Status.MONITORING:
             g.status, g.why = Status.LOCKED, "Kiosk breath test over limit"
+            self._mark_locked(g, "breath")
+        g.failed_breaths += 1
         self._alert_bar(g)
         self._alert(g, "breath", "security", f"Failed breath test: {g.name}",
                     f"Breath {res.bac_pct:.3f}% (limit {self.limit:.3f}%). "
@@ -420,6 +430,81 @@ class Venue:
             "staff": config.STAFF,
         }
 
+    # -- end-of-night report ---------------------------------------------
+    def _outcome(self, g: Guest) -> tuple[str, str]:
+        """(kind, label) for how this guest's night ended, or is ending."""
+        if g.status == Status.RELEASED:
+            return ("driver", "Designated driver took the car") if g.released_to_driver else \
+                ("sober", "Drove home after passing the breath test")
+        return {
+            Status.RIDE: ("ride", "Ride home" + (" (booked from AI nudge)" if g.nudge_ride else "")),
+            Status.DRIVER: ("driver", "Waiting for designated driver"),
+            Status.OVERNIGHT: ("overnight", "Car parked overnight"),
+            Status.LOCKED: ("venue", "Still at venue, car locked"),
+            Status.VOIDED: ("venue", "Still at venue, staff review"),
+        }.get(g.status, ("venue", "Still at venue"))
+
+    def report(self) -> dict:
+        """End-of-night summary for the venue: what Haltkey did and how every guest got home."""
+        gs = list(self.guests.values())
+        alerts = list(self.alerts.values())
+        answered = sorted(a.ack_at - a.t for a in alerts if a.ack_at is not None)
+        leads = [g.locked_at - g.first_nudge_at for g in gs
+                 if g.first_nudge_at is not None and g.locked_at is not None and g.locked_at >= g.first_nudge_at]
+        outcomes = {g.id: self._outcome(g) for g in gs}
+        journeys = {k: 0 for k in ("sober", "ride", "driver", "overnight", "venue")}
+        for kind, _ in outcomes.values():
+            journeys[kind] += 1
+        released_over = sum(1 for g in gs if g.status == Status.RELEASED and not g.released_to_driver
+                            and (g.kiosk.breath_pct is None or g.kiosk.breath_pct >= self.limit))
+
+        def peak(g: Guest) -> Optional[float]:
+            vals = [p.estimate for p in g.hist if p.estimate is not None]
+            return round(max(vals), 4) if vals else None
+
+        return {
+            "venue": self.name, "t": self.t, "start_minute": config.START_MINUTE_OF_DAY, "limit": self.limit,
+            "forecast_model": self._model_info(),
+            "headline": {
+                "guests": len(gs),
+                "kept_off_road": sum(1 for g in gs if g.locked_at is not None or g.nudge_ride),
+                "released_over_limit": released_over,
+                "home_safe": journeys["sober"] + journeys["ride"] + journeys["overnight"]
+                + sum(1 for g in gs if g.status == Status.RELEASED and g.released_to_driver),
+                "still_here": journeys["venue"] + sum(1 for g in gs if g.status == Status.DRIVER),
+            },
+            "ai": {
+                "nudges": sum(g.nudges_sent for g in gs),
+                "guests_nudged": sum(1 for g in gs if g.first_nudge_at is not None),
+                "nudge_rides": sum(1 for g in gs if g.nudge_ride),
+                "avg_nudge_lead_min": round(sum(leads) / len(leads)) if leads else None,
+                "predicted_locks": sum(1 for g in gs if g.lock_kind == "predicted"),
+                "reading_locks": sum(1 for g in gs if g.lock_kind == "reading"),
+            },
+            "safety": {
+                "locks": sum(1 for g in gs if g.locked_at is not None),
+                "tamper": sum(1 for g in gs if g.lock_kind == "tamper"),
+                "failed_breaths": sum(g.failed_breaths for g in gs),
+                "camera_alerts": sum(1 for a in alerts if a.kind == "camera"),
+                "alerts": len(alerts), "alerts_answered": len(answered),
+                "median_response_min": answered[len(answered) // 2] if answered else None,
+            },
+            "journeys": journeys,
+            "bracelets": {
+                "returned_intact": sum(1 for g in gs if g.kiosk.returned and not g.kiosk.damaged),
+                "damaged": sum(1 for g in gs if g.kiosk.damaged or g.bracelet.condition == "broken"),
+                "still_worn": sum(1 for g in gs if not g.kiosk.returned),
+            },
+            "guests": [{
+                "id": g.id, "name": g.name, "plate": g.plate,
+                "drinks": sum(d.served for d in g.drinks), "peak_reading": peak(g),
+                "nudged_at": g.first_nudge_at, "locked_at": g.locked_at, "lock_kind": g.lock_kind,
+                "breath_pct": None if g.kiosk.breath_pct is None else round(g.kiosk.breath_pct, 4),
+                "failed_breaths": g.failed_breaths,
+                "outcome": outcomes[g.id][0], "outcome_label": outcomes[g.id][1],
+            } for g in gs],
+        }
+
     def history(self, gid: int) -> dict:
         g = self.get(gid)
         return {"id": g.id, "check_in": g.check_in, "t": self.t,
@@ -467,8 +552,13 @@ class Venue:
         else:
             raise ValueError("tamper kind must be remove or break")
 
-    def _lock(self, g: Guest, why: str, msg: str) -> None:
+    def _mark_locked(self, g: Guest, kind: str) -> None:
+        if g.locked_at is None:
+            g.locked_at, g.lock_kind = self.t, kind
+
+    def _lock(self, g: Guest, why: str, msg: str, kind: str = "reading") -> None:
         g.status, g.why = Status.LOCKED, why
+        self._mark_locked(g, kind)
         g.access.lock()
         self._log(g, msg, "bad")
         self._alert(g, "lock", "security", f"Car locked: {g.name}",

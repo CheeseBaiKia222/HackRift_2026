@@ -128,6 +128,12 @@ def state():
         return {**sim.venue.snapshot(), "speed": sim.speed}
 
 
+@app.get("/api/report")
+def report():
+    with sim.lock:
+        return sim.venue.report()
+
+
 @app.get("/api/guests/{gid}/history")
 def history(gid: int):
     with sim.lock:

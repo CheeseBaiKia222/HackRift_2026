@@ -73,9 +73,11 @@ const STEPS = [
       v.muted = true; v.currentTime = 1.5;
       await v.play().catch(() => {});
       for (let i = 0; i < 40 && !hk.cameraAlerted(); i++) await wait(100);
+      await refresh();
+      await hk.ackOpenAlerts(demo.gid, 'camera', 'aisha');
     },
     text: () => `He heads to his car anyway. YOLO11 tracks people in the car park, sees someone at ${first()}'s ` +
-      'locked car and alerts security straight away.' },
+      'locked car and alerts security. Aisha taps "I\'m on it" and heads out.' },
 
   { title: 'Kiosk: the breath test confirms it',
     run: async () => {
@@ -97,6 +99,11 @@ const STEPS = [
     run: async () => show('security', 'tab-operations', 'kpis'),
     text: () => 'AI nudge before the limit → car locked before the car park → camera alert at the car → ' +
       'breath test at checkout. He got home, and so did everyone else on the road.' },
+
+  { title: 'The venue\'s night report',
+    run: async () => { show('security', 'tab-report'); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    text: () => 'The night report updates live and goes to the manager at closing: zero cars released over the limit, who was held back, ' +
+      'what the AI and cameras caught, and how every guest got home. That is what a venue pays for.' },
 ];
 
 function paint() {

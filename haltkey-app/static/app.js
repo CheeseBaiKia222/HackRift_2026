@@ -242,9 +242,53 @@ function render() {
 }
 function toast(msg) { const el = $('err'); el.textContent = msg; el.hidden = !msg; }
 
+// End-of-night report (GET /api/report): fetched only while its tab is open.
+const JOURNEY = [['sober','Drove home sober','ok'],['ride','Ride home','ok'],['driver','Designated driver','ok'],['overnight','Parked overnight','ok'],['venue','Still at venue','neu']];
+function renderReport(R) {
+  const h = R.headline, ai = R.ai, sf = R.safety, b = R.bracelets, n = Math.max(1, h.guests);
+  $('reportTime').textContent = `As of ${hm(R.t)} · limit ${pc(R.limit)}`;
+  const tile = (v, label, cl = '', note = '') => `<div class="rep-tile"><div class="v ${v ? cl : ''}">${v ?? '—'}</div><div class="small">${label}</div>${note ? `<div class="small mut">${note}</div>` : ''}</div>`;
+  const outcomeCl = k => k === 'venue' ? 'neu' : 'ok';
+  setHTML($('report'), `
+  <div class="rep-hero">
+    ${tile(h.released_over_limit, 'cars released over the limit', 'bad', 'Every release needs a passed breath test')}
+    ${tile(h.kept_off_road, 'guests held back from driving at risk', 'warn', 'Car locked, or a ride booked from an AI nudge')}
+    ${tile(h.home_safe, 'guests home safe so far', 'ok', `${h.still_here} still at the venue`)}
+    ${tile(h.guests, 'guests checked in')}
+  </div>
+  <div class="rep-cols">
+    <section class="panel"><h3>${R.forecast_model?.kind === 'xgboost' ? 'AI early warning (XGBoost)' : 'Early warning (rule-based)'}</h3>
+      <div class="rep-grid">${tile(ai.nudges, 'nudges sent', 'warn', `${ai.guests_nudged} guest${ai.guests_nudged === 1 ? '' : 's'}`)}
+      ${tile(ai.nudge_rides, 'rides booked from a nudge', 'ok', 'before reaching the limit')}
+      ${tile(ai.avg_nudge_lead_min == null ? null : ai.avg_nudge_lead_min + ' min', 'warning before the lock', 'ok', 'average, nudge to lock')}
+      ${tile(ai.predicted_locks, 'predictive locks', 'warn', `${ai.reading_locks} on reading alone`)}</div></section>
+    <section class="panel"><h3>Safety and staff</h3>
+      <div class="rep-grid">${tile(sf.locks, 'cars locked', 'bad', sf.tamper ? `${sf.tamper} after bracelet tamper` : '')}
+      ${tile(sf.failed_breaths, 'failed breath tests', 'bad', 'car stayed locked')}
+      ${tile(sf.camera_alerts, 'camera alerts at held cars', 'bad', 'YOLO11 car park')}
+      ${tile(sf.alerts, 'staff alerts raised', 'warn', `${sf.alerts_answered} answered${sf.median_response_min == null ? '' : `, median ${sf.median_response_min} min to respond`}`)}</div></section>
+  </div>
+  <section class="panel rep-journeys"><h3>How guests got home</h3>
+    <div class="rep-bar" role="img" aria-label="${JOURNEY.map(([k, l]) => `${l}: ${R.journeys[k]}`).join(', ')}">${JOURNEY.filter(([k]) => R.journeys[k]).map(([k, l, cl]) => `<i class="${k}" style="flex:${R.journeys[k]}" title="${l}: ${R.journeys[k]}"></i>`).join('')}</div>
+    <div class="rep-legend small">${JOURNEY.map(([k, l]) => `<span><b class="${k}"></b>${l} <strong>${R.journeys[k]}</strong></span>`).join('')}</div>
+    <p class="small mut">Bracelets: ${b.returned_intact} returned intact for reuse, ${b.damaged} damaged, ${b.still_worn} still being worn.</p>
+  </section>
+  <div class="scroll"><table class="rep-table"><caption class="small mut">Guest by guest. Readings are the bracelet's smoothed estimate; breath is the last kiosk test.</caption>
+    <thead><tr><th>Guest</th><th>Car</th><th class="num">Drinks</th><th class="num">Peak bracelet</th><th>AI nudge</th><th>Car locked</th><th class="num">Breath</th><th>How they got home</th></tr></thead>
+    <tbody>${R.guests.map(g => `<tr><td data-l="Guest"><b>${esc(g.name)}</b></td><td data-l="Car">${esc(g.plate)}</td><td class="num" data-l="Drinks">${g.drinks}</td>
+      <td class="num" data-l="Peak bracelet">${pc(g.peak_reading)}</td><td data-l="AI nudge">${g.nudged_at == null ? '<span class="mut">—</span>' : hm(g.nudged_at)}</td>
+      <td data-l="Car locked">${g.locked_at == null ? '<span class="mut">—</span>' : `${hm(g.locked_at)} <span class="small mut">${({predicted: 'predicted', reading: 'reading', breath: 'breath test', tamper: 'tamper'})[g.lock_kind]}</span>`}</td>
+      <td class="num ${g.breath_pct == null ? 'mut' : g.breath_pct < R.limit ? 'ok' : 'bad'}" data-l="Breath">${pc(g.breath_pct)}</td>
+      <td data-l="How they got home"><span class="chip ${outcomeCl(g.outcome)}">${esc(g.outcome_label)}</span></td></tr>`).join('')}</tbody></table></div>`);
+}
+async function refreshReport() {
+  if ($('view-report').hidden) return;
+  try { renderReport(await api('/report')); } catch (e) { toast(e.message); }
+}
+
 async function refresh() {
   try { S = await api('/state'); S.guests = S.guests.map(normalizeGuest); if (!S.guests.some(g => g.id === sel)) sel = S.guests[0]?.id;
-    H = sel ? await api(`/guests/${sel}/history`) : null; render(); toast(''); }
+    H = sel ? await api(`/guests/${sel}/history`) : null; render(); toast(''); refreshReport(); }
   catch (e) { toast('Cannot reach the Haltkey server. Is `python -m haltkey` running?'); }
 }
 
@@ -386,6 +430,7 @@ function selectView(tab) {
   $('simControls').hidden = tab.id !== 'tab-operations';
   document.querySelector('.skip-link').href = '#' + (tab.id === 'tab-operations' ? 'workspace' : tab.getAttribute('aria-controls'));
   alertsOpen = tab.id === 'tab-alerts';
+  if (tab.id === 'tab-report') { popIds.clear(); refreshReport(); }
   renderAlerts();
   drawChart();
 }
@@ -569,6 +614,7 @@ window.haltkey = {
   setDemoGuest(id) { demoGid = id; },
   watch(id) { watchGid = id; watchPinned = id != null; firedTracks.clear(); watchLog.length = 0; },
   cameraAlerted: () => watchLog.some(e => e.alert),
+  ackOpenAlerts: async (gid, kind, staff) => { for (const a of S.alerts) if (a.guest_id === gid && a.kind === kind && !a.ack_by && a.closed_at == null) await api(`/alerts/${a.id}/ack`, {staff_id: staff}); },
 };
 
 refresh(); setInterval(() => { if (!busy) refresh(); }, 500);
