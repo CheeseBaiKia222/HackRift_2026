@@ -50,12 +50,17 @@ def test_ride_from_nudge_before_lock():
     assert v.snapshot()["kpis"]["early_rides"] == 1
 
 
-def test_alternatives_still_blocked_without_nudge_or_lock():
+def test_voluntary_ride_is_not_counted_as_an_ai_nudge():
     v = Venue(seed=1)
     g = v.check_in("Sober", 70, "male", "locker", plate="SXX 3 C", at=0)
     v.advance(5)
-    with pytest.raises(ValueError):
-        v.choose_alternative(g.id, "ride")
+    assert not g.nudge_active
+    v.choose_alternative(g.id, "ride")
+    assert g.status == Status.RIDE and not g.nudge_ride
+    assert v.snapshot()["kpis"]["early_rides"] == 0
+    assert g.access.locked
+    v.cancel_ride(g.id)
+    assert g.status == Status.MONITORING and g.access.locked
 
 
 def test_snooze_hides_nudge_then_it_returns():

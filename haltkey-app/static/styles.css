@@ -449,3 +449,23 @@ body.demo-running #simControls .simbar, body.demo-running .audience-switch { opa
 .bracelet-card { display: grid; grid-template-columns: 68px minmax(0, 1fr); column-gap: 12px; align-items: center; }
 .bracelet-card > * { grid-column: 2; }
 .bracelet-card > .bracelet-thumb { grid-column: 1; grid-row: 1 / span 4; width: 68px; height: auto; align-self: center; }
+
+.driver-flow { border-top: 1px solid var(--line); padding-top: 18px; display: grid; gap: 12px; }
+.driver-stage { padding: 12px; margin: 0; background: var(--pan2); border-radius: 8px; font-size: 14px; }
+.driver-contacts { display: grid; gap: 8px; }
+.driver-contact { display: grid; gap: 3px; text-align: left; }
+.driver-contact span { font-size: 12px; color: var(--mut); }
+.driver-contact[aria-pressed=true] { border-color: var(--teal); }
+.driver-channels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.driver-request { display: grid; gap: 12px; }
+.driver-contact-form { display: grid; gap: 16px; }
+.driver-contact-form label { display: grid; gap: 6px; font-size: 13px; color: var(--mut); }
+
+/* A risk advisory never takes over navigation or traps the page's scroll. */
+.phone .scr { overflow-anchor: none; overscroll-behavior-y: auto; }
+.nudge { padding: 12px; gap: 8px; }
+.nudge-head { flex-wrap: wrap; }
+.nudge-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.nudge-summary p { flex: 1; min-width: 150px; }
+.nudge-toggle { min-height: 36px; padding: 4px 0; border: 0; background: transparent; color: inherit; font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.nudge-advice { display: grid; gap: 10px; border-top: 1px solid #63573a; padding-top: 10px; }

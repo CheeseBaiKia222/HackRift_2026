@@ -5,6 +5,7 @@ class Element {
   constructor(id='') {this.id=id;this.value='';this.hidden=false;this.attrs={};this.handlers={};this.style={};this.dataset={};this.children=[];this.clientWidth=0;this._html='';this.markers=[];}
   showModal(){this.open=true}
   close(){this.open=false;for(const handler of this.handlers.close??[])handler()}
+  reset(){this.resetCalled=true}
   contains(){return false} focus(){} setAttribute(k,v){this.attrs[k]=v} getAttribute(k){return this.attrs[k]}
   addEventListener(k,f){(this.handlers[k]??=[]).push(f)} append(el){this.children.push(el)}
   set innerHTML(value){this._html=value;this.markers=[...value.matchAll(/data-map-guest="(\d+)"/g)].map(m=>{const e=new Element();e.dataset.mapGuest=m[1];return e;});}
@@ -24,6 +25,10 @@ vm.runInContext(fs.readFileSync(path.join(root,'tracking.js'),'utf8')+'\n'+sourc
 const makeGuest=id=>({id,name:'Patron '+id,plate:'PLATE '+id,status:'monitoring',bracelet:'on',skin_contact:true,sensor_sensed:true,sweat_detected:true,reading_paused:false,reading:0,slope:0,check_in:0,drinks_served:0,kiosk:{returned:false}});
 const state={guests:[1,2,3,4,5].map(makeGuest),t:70,start_minute:1200,speed:60,limit:.08,predictive:true,drinks:{},events:[],kpis:{}};
 context.test.state(state);context.test.render();
+for(const label of ['Book a ride home','Hand keys to a designated driver','Park overnight']) assert.ok(els.phone.innerHTML.includes(label));
+assert.equal(state.guests[0].status,'monitoring');
+console.log('PASS: all home travel options are visible immediately, before any alcohol lock or saved plan.');
+
 assert.ok(videos.every(video=>video.volume===.1));
 const pauses=videos[0].pauses;
 context.test.selectView(tabs[3]);assert.equal(videos[0].pauses,pauses);
@@ -153,6 +158,56 @@ for(const handler of els.patronDialogClose.handlers.click)handler();
 state.guests[0].status='released';context.test.render();
 assert.ok(!context.test.mapNodes.get('carpark').lots.innerHTML.includes('data-lot-guest="1"'));
 console.log('PASS: parking assets rendered, live lock shading, parked-car popup and car removal after release.');
+
+
+const driverGuest=state.guests[0];
+driverGuest.status='driver';driverGuest.kiosk.returned=false;
+driverGuest.driver_contacts=[{id:1,name:'Alex <Friend>',phone:'0000 0101',source:'here'},{id:2,name:'Jamie',phone:'0000 0102',source:'contact'}];
+driverGuest.driver_request=null;
+context.test.act('guest-booking');context.test.render();
+assert.ok(els.phone.innerHTML.includes('Simulate call'));
+assert.ok(els.phone.innerHTML.includes('Simulate message'));
+assert.ok(els.phone.innerHTML.includes('Add trusted driver'));
+assert.ok(els.phone.innerHTML.includes('Alex &lt;Friend&gt;'));
+assert.ok(!els.phone.innerHTML.includes('tel:')&&!els.phone.innerHTML.includes('sms:'));
+assert.ok(els.kiosk.innerHTML.includes('data-v="pass" disabled'));
+context.test.act('driver-add');assert.equal(els.driverContactDialog.open,true);
+els.driverContactName.value='Draft contact';context.test.render();assert.equal(els.driverContactName.value,'Draft contact');
+for(const handler of els.driverContactBack.handlers.click)handler();assert.equal(els.driverContactDialog.open,false);
+driverGuest.driver_request={contact_id:1,channel:'message',state:'waiting',identity_verified:false,breath_pct:null};context.test.render();
+assert.ok(els.phone.innerHTML.includes('Simulate acceptance'));assert.ok(els.phone.innerHTML.includes('Simulate decline'));assert.ok(els.phone.innerHTML.includes('Simulate no response'));
+driverGuest.driver_request.state='accepted';context.test.render();assert.ok(els.phone.innerHTML.includes('Simulate driver arrival'));
+driverGuest.driver_request.state='arrived';context.test.render();assert.ok(els.kiosk.innerHTML.includes('Confirm driver identity'));
+assert.ok(els.kiosk.innerHTML.includes('data-v="pass" disabled'));
+driverGuest.driver_request.identity_verified=true;context.test.render();assert.ok(els.kiosk.innerHTML.includes('data-v="pass" disabled'));
+driverGuest.kiosk.returned=true;context.test.render();assert.ok(els.kiosk.innerHTML.includes('data-v="pass" >'));
+driverGuest.driver_request.breath_pct=.12;context.test.render();assert.ok(els.phone.innerHTML.includes('Vehicle remains held'));
+const driverRequests=requests;context.test.act('guest-home');assert.equal(driverGuest.driver_request.state,'arrived');assert.equal(requests,driverRequests);
+assert.ok(els.phone.innerHTML.includes('View designated driver'));
+context.test.act('guest-booking');driverGuest.driver_request.state='declined';context.test.render();assert.ok(els.phone.innerHTML.includes('Simulate message'));
+console.log('PASS: trusted contacts, safe simulated call/message UI, draft persistence, responses/arrival, staff verification/bracelet gates, failed driver feedback and Back to home.');
+
+
+const nudged=state.guests[0];nudged.status='monitoring';nudged.nudge=true;nudged.risk=.81;nudged.forecast_horizon_min=30;nudged.forecast_pct=.084;
+els.phone.inert=false;els.phone.scrollTop=320;
+const beforeAdviceRequests=requests, beforeAdviceFocus=document.activeElement;
+context.test.render();
+assert.ok(els.phone.innerHTML.includes('View advice'));
+assert.ok(els.phone.innerHTML.includes('aria-expanded="false"'));
+assert.ok(els.phone.innerHTML.includes('class="nudge-advice" hidden'));
+assert.ok(!els.phone.innerHTML.includes('class="nudge" role="alert"'));
+assert.equal(els.phone.scrollTop,320);assert.equal(els.phone.inert,false);
+context.test.act('nudge-toggle');
+assert.ok(els.phone.innerHTML.includes('Minimize'));assert.ok(els.phone.innerHTML.includes('aria-expanded="true"'));
+assert.ok(els.phone.innerHTML.includes('Book a ride home now'));assert.equal(els.phone.scrollTop,320);
+nudged.risk=.85;context.test.render();assert.ok(els.phone.innerHTML.includes('aria-expanded="true"'));
+context.test.act('nudge-toggle');context.test.render();assert.ok(els.phone.innerHTML.includes('aria-expanded="false"'));
+assert.equal(nudged.nudge,true);assert.equal(requests,beforeAdviceRequests);assert.equal(document.activeElement,beforeAdviceFocus);assert.equal(els.phone.inert,false);
+context.test.selectView(tabs[2]);assert.equal(els['view-monitoring'].hidden,false);
+context.test.selectView(tabs[0]);assert.equal(els['view-operations'].hidden,false);
+context.test.act('nudge-toggle');nudged.nudge=false;context.test.render();nudged.nudge=true;context.test.render();
+assert.ok(els.phone.innerHTML.includes('aria-expanded="false"'));
+console.log('PASS: compact non-modal advisory, local expand/minimize, stable scroll and focus during polling, normal tab access, no API side effects and fresh-warning reset.');
 
 state.guests=[];context.test.renderPatronMaps();assert.equal(markers().length,0);
 assert.ok(els.mapTotal.textContent.includes('0 circles'));

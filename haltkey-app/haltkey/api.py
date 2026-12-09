@@ -111,6 +111,25 @@ class AlternativeIn(BaseModel):
     choice: Literal["ride", "driver", "overnight"]
 
 
+class DriverContactIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    phone: str = Field(min_length=5, max_length=24)
+    source: Literal["here", "contact"] = "contact"
+
+
+class DriverRequestIn(BaseModel):
+    contact_id: int = Field(ge=1)
+    channel: Literal["call", "message"]
+
+
+class DriverEventIn(BaseModel):
+    action: Literal["accept", "decline", "no_response", "arrive", "verify", "cancel"]
+
+
+class DriverBreathIn(BaseModel):
+    driver_bac: float = Field(0.0, ge=0, le=0.5, allow_inf_nan=False)
+
+
 class DemoAdvanceIn(BaseModel):
     guest_id: int
     until: Literal["nudge", "locked"]
@@ -270,9 +289,29 @@ def kiosk_morning(gid: int):
 
 
 @app.post("/api/guests/{gid}/kiosk/driver-test")
-def kiosk_driver(gid: int):
+def kiosk_driver(gid: int, body: DriverBreathIn | None = None):
     with sim.lock:
-        return sim.venue.driver_breath_test(gid)
+        return sim.venue.driver_breath_test(gid, 0.0 if body is None else body.driver_bac)
+
+
+@app.post("/api/guests/{gid}/driver/contacts", status_code=201)
+def add_driver_contact(gid: int, body: DriverContactIn):
+    with sim.lock:
+        return sim.venue.add_driver_contact(gid, body.name, body.phone, body.source).__dict__
+
+
+@app.post("/api/guests/{gid}/driver/request")
+def request_driver(gid: int, body: DriverRequestIn):
+    with sim.lock:
+        sim.venue.request_driver(gid, body.contact_id, body.channel)
+    return {"ok": True}
+
+
+@app.post("/api/guests/{gid}/driver/event")
+def driver_event(gid: int, body: DriverEventIn):
+    with sim.lock:
+        sim.venue.driver_event(gid, body.action)
+    return {"ok": True}
 
 
 @app.post("/api/guests/{gid}/alternative")

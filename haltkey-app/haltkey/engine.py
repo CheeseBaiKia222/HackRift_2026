@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import random
+import re
+import math
 from typing import Optional
 
 from . import config
 from . import ml
 from .devices import Breathalyser, TransdermalBracelet, VehicleAccess, make_access
-from .models import STUCK, Alert, Drink, Event, HistPoint, KioskState, Status
+from .models import Alert, Drink, Event, HistPoint, KioskState, Status, DriverContact, DriverRequest
 from .physiology import Body, minutes_until_below
 
 
@@ -39,6 +41,12 @@ class Guest:
         self.tamper_at: Optional[tuple[int, str]] = None   # scripted tamper for demos
         self.released_at: Optional[int] = None
         self.released_to_driver = False
+        self.driver_contacts = [
+            DriverContact(1, "Alex Chen", "0000 0101", "here"),
+            DriverContact(2, "Jamie Lee", "0000 0102", "contact"),
+            DriverContact(3, "Sam Wong", "0000 0103", "contact"),
+        ]
+        self.driver_request: Optional[DriverRequest] = None
         self.collected_from: Optional[str] = None       # "ride" or "overnight": car collected next morning
         self.ride_eta: Optional[int] = None
         self.ride_previous_status: Optional[Status] = None
@@ -307,11 +315,11 @@ class Venue:
                 self.cancel_ride(gid)
             else:
                 g.status = Status.VOIDED if not g.bracelet.clasp_intact else Status.LOCKED
-        failed_breath = g.kiosk.breath_pct is not None and g.kiosk.breath_pct >= self.limit
         from_nudge = g.nudge_active and g.status == Status.MONITORING
-        if g.status not in STUCK and not (failed_breath and g.status == Status.MONITORING) and not from_nudge:
-            raise ValueError("Alternatives are offered only when the car is locked")
+        if g.status not in (Status.MONITORING, Status.LOCKED, Status.VOIDED):
+            raise ValueError("Travel options are available only before vehicle release")
         g.nudge_active = False
+        g.driver_request = None
         if choice == "ride":
             g.ride_previous_status = g.status
             g.status, g.ride_eta = Status.RIDE, self.t + config.RIDE_ETA_MIN
@@ -320,7 +328,7 @@ class Venue:
                           "Ride booked through ride-hail partner. ") + "Car held in custody overnight.", "ok")
         elif choice == "driver":
             g.status = Status.DRIVER
-            self._log(g, "Designated driver nominated; awaiting driver breath test.", "ok")
+            self._log(g, "Designated driver selected. Choose a trusted contact and send a simulated request.", "ok")
         elif choice == "overnight":
             g.status = Status.OVERNIGHT
             self._log(g, f"Overnight parking booked. Collect from {clock_label(config.PICKUP_FROM_MIN)} "
@@ -339,19 +347,85 @@ class Venue:
         self._apply_rules(g)
         self._log(g, "Simulated ride cancelled. Choose another way home; vehicle remains in custody.")
 
-    def driver_breath_test(self, gid: int, driver_bac: float = 0.0) -> dict:
+    def add_driver_contact(self, gid: int, name: str, phone: str, source: str = "contact") -> DriverContact:
+        g = self.get(gid)
+        name, phone = name.strip(), phone.strip()
+        if g.status == Status.RELEASED:
+            raise ValueError("Session is closed")
+        if not name or len(name) > 40:
+            raise ValueError("Driver name must contain 1–40 characters")
+        if not re.fullmatch(r"\+?[0-9 ()-]{5,24}", phone) or sum(c.isdigit() for c in phone) < 5:
+            raise ValueError("Enter a demo phone number with 5–24 characters")
+        if source not in ("here", "contact"):
+            raise ValueError("Choose a friend here or a saved contact")
+        contact = DriverContact(max((c.id for c in g.driver_contacts), default=0) + 1, name, phone, source)
+        g.driver_contacts.append(contact)
+        return contact
+
+    def request_driver(self, gid: int, contact_id: int, channel: str) -> None:
         g = self.get(gid)
         if g.status != Status.DRIVER:
-            raise ValueError("No designated driver nominated")
+            raise ValueError("Select the designated-driver option first")
+        contact = next((c for c in g.driver_contacts if c.id == contact_id), None)
+        if contact is None:
+            raise ValueError("Choose one of this patron's contacts")
+        if channel not in ("call", "message"):
+            raise ValueError("Choose call or message")
+        if g.driver_request and g.driver_request.state in ("waiting", "accepted", "arrived"):
+            raise ValueError("Cancel the current request before choosing another driver")
+        g.driver_request = DriverRequest(contact_id, channel, self.t)
+        self._log(g, f"Simulated {channel} to {contact.name}; awaiting response. No real communication sent.")
+
+    def driver_event(self, gid: int, action: str) -> None:
+        g = self.get(gid)
+        request = g.driver_request
+        if g.status != Status.DRIVER or request is None:
+            raise ValueError("No active designated-driver request")
+        transitions = {
+            "accept": ("waiting", "accepted"), "decline": ("waiting", "declined"),
+            "no_response": ("waiting", "no_response"), "arrive": ("accepted", "arrived"),
+        }
+        if action == "cancel":
+            if request.state not in ("waiting", "accepted", "arrived"):
+                raise ValueError("No pending driver request to cancel")
+            request.state = "cancelled"
+            request.identity_verified = False
+        elif action == "verify":
+            if request.state != "arrived" or request.identity_verified:
+                raise ValueError("Driver must arrive before staff confirm identity and patron consent")
+            request.identity_verified = True
+        elif action in transitions:
+            before, after = transitions[action]
+            if request.state != before:
+                raise ValueError(f"Cannot {action} a request that is {request.state}")
+            request.state = after
+        else:
+            raise ValueError("Unknown driver action")
+        self._log(g, f"Designated-driver demo: {action.replace('_', ' ')}. Vehicle remains in custody.")
+
+    def driver_breath_test(self, gid: int, driver_bac: float = 0.0) -> dict:
+        g = self.get(gid)
+        request = g.driver_request
+        if g.status != Status.DRIVER or request is None or request.state != "arrived":
+            raise ValueError("The nominated driver must accept the request and arrive first")
+        if not request.identity_verified:
+            raise ValueError("Staff must confirm driver identity and patron consent first")
+        if not g.kiosk.returned:
+            raise ValueError("Return the patron's bracelet before driver handover")
+        if not math.isfinite(driver_bac) or not 0 <= driver_bac <= 0.5:
+            raise ValueError("Driver BAC must be between 0 and 0.5")
         res = self.breathalyser.measure(driver_bac, self.rng)
+        request.breath_pct = res.bac_pct
         if res.bac_pct >= self.limit:
             self._log(g, f"Driver breath {res.bac_pct:.3f}% — over limit. Keys withheld.", "bad")
             self._alert(g, "driver", "security", f"Driver failed breath test: {g.name}",
-                        f"Do not hand over {g.plate}. Offer a ride home or overnight parking.")
+                        f"Do not hand over {g.plate}. Offer another driver, a ride home or overnight parking.")
             return {"passed": False, "bac_pct": res.bac_pct}
+        request.state = "completed"
         g.released_to_driver = True
         msg = self._release(g)
-        self._log(g, f"Driver breath {res.bac_pct:.3f}% — pass. {msg} to designated driver.", "ok")
+        contact = next(c for c in g.driver_contacts if c.id == request.contact_id)
+        self._log(g, f"Driver breath {res.bac_pct:.3f}% — pass. {msg} to nominated driver {contact.name}.", "ok")
         return {"passed": True, "bac_pct": res.bac_pct}
 
     # -- next-morning collection -----------------------------------------
@@ -574,6 +648,8 @@ class Venue:
             "released_at": g.released_at, "released_to_driver": g.released_to_driver,
             "collected_from": g.collected_from,
             "ride_eta": g.ride_eta,
+            "driver_contacts": [c.__dict__.copy() for c in g.driver_contacts],
+            "driver_request": None if g.driver_request is None else g.driver_request.__dict__.copy(),
             "risk": round(g.risk, 3), "forecast_pct": round(g.forecast_pct, 4),
             "nudge": g.nudge_active, "nudge_snooze_until": g.nudge_snooze_until,
             "nudge_ride": g.nudge_ride, "forecast_horizon_min": config.PREDICT_HORIZON_MIN,

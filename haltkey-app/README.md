@@ -88,7 +88,7 @@ haltkey-app/
 | Bracelet break | Removal pauses sensing and holds the last displayed reading, labelled stale. Rewearing resumes the current simulated estimate; missing history is not filled in. Vehicle stays in custody. |
 | Tamper | Broken clasp → session voided, staff-witnessed breath test required; rewearing blocked |
 | Kiosk | Return bracelet → breath test (current BAC, ±0.002 %) → release if under limit |
-| Alternatives | Ride home, designated driver (must pass own breath test), or overnight parking |
+| Alternatives | Available on Guest home immediately after reset/check-in, before any warning or lock: ride home, trusted designated driver, or overnight parking. Vehicle stays in custody until the required handover/collection checks pass. |
 | Next-morning pickup | After a ride home or overnight parking, the car is held until 07:00. Then the guest returns the bracelet (if not already) and takes a breath test at the kiosk: pass releases the car, fail keeps it held for a retest. **Skip to 07:00** in Demo controls jumps the clock there |
 
 Breath readings are also shown in µg/100 ml breath (0.08 % BAC ≈ 35 µg, Singapore's breath limit).
@@ -300,3 +300,11 @@ The standard spaces A01–E18 and F01–F16 use the provided LotAssets: grey occ
 `bracelet-ok.webp` and `bracelet-locked.webp` are the pictures in the guest app's Bracelet card;
 the one shown follows the session (coral when the car is locked or the clasp was broken).
 Renders for the README are in `docs/bracelet/`.
+
+## Trusted designated-driver demo
+
+In Guest app, select **Hand keys to a designated driver**. Choose a fictional saved contact or a friend already at the venue, or add a demo name/phone number. **Simulate call** and **Simulate message** create only in-memory requests: they do not access device contacts, dial, send messages or contact external services.
+
+Simulate acceptance, decline or no response. After acceptance, simulate arrival. Back to home preserves the request; choosing another travel arrangement invalidates it. In Security → Operations, confirm the nominated driver's identity and patron consent, return the patron's bracelet, then simulate a passing or failed driver breath test. The server enforces all handover gates. Failed tests keep the car locked and parked; a pass releases it to the nominated person and frees the bay. Identity checks and all breath readings remain simulations.
+
+API additions: `POST /api/guests/{id}/driver/contacts` (`name`, `phone`, `source: here|contact`); `/driver/request` (`contact_id`, `channel: call|message`); `/driver/event` (`action: accept|decline|no_response|arrive|verify|cancel`). The existing `/kiosk/driver-test` accepts optional `driver_bac` for the demo (default 0; use 0.12 to demonstrate a failure).

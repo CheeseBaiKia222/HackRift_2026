@@ -6,6 +6,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const pc = v => v == null ? '—' : Number(v).toFixed(3) + '%';
 let S = null, H = null, sel = null, busy = false;
 const guestScreens = new Map();
+const expandedNudges = new Set();
+const driverSelections = new Map();
+let contactDialogGuestId = null;
 // Polling may replace a focused control. Keep its identity and restore focus.
 const rendered = new WeakMap();
 function setHTML(el, markup) {
@@ -56,14 +59,56 @@ function normalizeGuest(g) {
     sensor_controls_available: supported};
 }
 
+function driverStage(g) {
+  const request = g.driver_request;
+  const contact = g.driver_contacts?.find(c => c.id === request?.contact_id);
+  const name = contact?.name || 'Driver';
+  if (!request) return 'Choose a trusted friend or contact';
+  return {waiting:`Waiting for ${name} to respond`, accepted:`${name} accepted; awaiting arrival`,
+    arrived:request.identity_verified ? `${name} arrived; identity and consent confirmed` : `${name} arrived; staff verification required`,
+    declined:`${name} declined. Choose another driver.`, no_response:`No reply from ${name}. Try another contact.`,
+    cancelled:'Request cancelled. Choose another driver.', completed:`Vehicle handed over to ${name}`} [request.state];
+}
+
+function renderDriverFlow(g) {
+  if (!Array.isArray(g.driver_contacts)) return '<p class="small warn">Restart the server to enable trusted-driver contacts.</p>';
+  const request = g.driver_request;
+  const contact = g.driver_contacts.find(c => c.id === request?.contact_id);
+  const active = request && ['waiting','accepted','arrived'].includes(request.state);
+  const chosen = g.driver_contacts.find(c => c.id === driverSelections.get(g.id)) || g.driver_contacts[0];
+  return `<section class="driver-flow"><h3>Trusted driver</h3><p class="small mut">Fictional demo contacts. Calls, messages and responses are simulated.</p>
+    <p class="driver-stage">${esc(driverStage(g))}</p>
+    ${active ? `<div class="driver-request"><b>${esc(contact.name)}</b><p class="small mut">${esc(contact.phone)} · ${contact.source === 'here' ? 'Friend already here' : 'From your contacts'} · ${request.channel === 'call' ? 'Simulated call' : 'Simulated message'}</p>
+      ${request.state === 'waiting' ? `<div class="acts"><span class="small mut">Simulate their response</span><button class="btn on" data-act="driver-event" data-v="accept">Simulate acceptance</button><button class="btn" data-act="driver-event" data-v="decline">Simulate decline</button><button class="btn" data-act="driver-event" data-v="no_response">Simulate no response</button></div>` : ''}
+      ${request.state === 'accepted' ? '<button class="btn on" data-act="driver-event" data-v="arrive">Simulate driver arrival</button>' : ''}
+      ${request.state === 'arrived' ? `<p class="small">Return your bracelet at the kiosk. Staff must confirm the nominated driver's identity and your consent, then run their breath test.</p>${request.breath_pct != null ? `<p class="warn small">Driver test: ${pc(request.breath_pct)}. Vehicle remains held; staff can retest, or choose another driver.</p>` : ''}` : ''}
+      <button class="btn" data-act="driver-event" data-v="cancel">Choose another driver</button></div>` : `
+      <div class="driver-contacts" role="group" aria-label="Choose trusted driver">${g.driver_contacts.map(c => `<button class="btn driver-contact" data-act="driver-select" data-v="${c.id}" aria-pressed="${c.id === chosen?.id}"><b>${esc(c.name)}</b><span>${c.source === 'here' ? 'Friend already here' : 'Saved contact'} · ${esc(c.phone)}</span></button>`).join('')}</div>
+      <button class="btn" data-act="driver-add">Add trusted driver</button>
+      <div class="driver-channels"><button class="btn on" data-act="driver-request" data-v="call" ${chosen ? '' : 'disabled'}>Simulate call</button><button class="btn" data-act="driver-request" data-v="message" ${chosen ? '' : 'disabled'}>Simulate message</button></div>`}
+    <p class="small mut">Accepting a request never unlocks the car. Verified checkout is still required.</p></section>`;
+}
+
+function renderDriverKiosk(g) {
+  const request = g.driver_request;
+  const contact = g.driver_contacts?.find(c => c.id === request?.contact_id);
+  const completed = request?.state === 'completed';
+  const ready = request?.state === 'arrived' && request.identity_verified && g.kiosk.returned;
+  return `<div class="step ${completed ? 'done' : request?.breath_pct != null ? 'fail' : ''}"><span class="n">2 · Driver verification</span><b>${esc(contact?.name || 'No driver requested yet')}</b><span class="small mut">${esc(driverStage(g))}</span>
+    ${request?.state === 'arrived' && !request.identity_verified ? '<button class="btn" data-act="driver-event" data-v="verify">Confirm driver identity &amp; patron consent (demo)</button>' : ''}
+    ${request?.breath_pct != null ? `<span class="${completed ? 'ok' : 'warn'}">Driver breath: ${pc(request.breath_pct)}</span>` : ''}
+    ${completed ? '' : `<span class="small mut">${g.kiosk.returned ? 'Bracelet returned.' : 'Return the patron’s bracelet before handover.'}</span><button class="btn on" data-act="drvtest" data-v="pass" ${ready ? '' : 'disabled'}>Simulate passing driver test</button><button class="btn" data-act="drvtest" data-v="fail" ${ready ? '' : 'disabled'}>Simulate failed driver test</button>`}</div>`;
+}
+
 function renderPhone() {
   const g = guest();
+  if (!g.nudge) expandedNudges.delete(g.id);
   const hasTravelPlan = ['ride','driver','overnight'].includes(g.status);
   const travelDetails = (hasTravelPlan || g.status === 'released') && guestScreens.get(g.id) !== 'home';
   const screenStatus = hasTravelPlan && !travelDetails ? (g.bracelet === 'broken' ? 'voided' : 'locked') : g.status;
   const [t, c] = ST[screenStatus], v = g.reading, [bn, bc] = band(v), k = g.kiosk, L = lim();
   const pos = v == null ? 0 : Math.min(100, v / (L * 1.5) * 100);
-  const stuck = ['locked','voided'].includes(g.status) || (k.breath_pct != null && k.breath_pct >= L && g.status === 'monitoring');
+  const canChooseTravel = ['monitoring','locked','voided'].includes(g.status) || hasTravelPlan;
   const pickup = pickupOpen(), collectAt = hm(S.pickup_from ?? 660);
   const collectNow = 'Good morning. ' + (k.returned ? 'Take a breath test at the kiosk' : 'Return your bracelet and take a breath test at the kiosk') + ' to collect your car.';
   const sub = {monitoring:'Return your bracelet at the kiosk and pass a breath test to collect it.',
@@ -71,22 +116,26 @@ function renderPhone() {
     voided:'The bracelet clasp was broken. Staff will run a witnessed breath test before release.',
     released:g.collected_from ? `${g.release_msg} at ${hm(g.released_at)} after a sober morning breath test. Thanks for getting home safely last night.` : `${g.release_msg} at ${hm(g.released_at)}. Drive safe.`,
     ride:pickup ? collectNow : `Driver arriving ${g.ride_eta > S.t ? 'in ' + (g.ride_eta - S.t) + ' min' : 'now'}. Your car stays in custody; collect it tomorrow from ${collectAt} with a sober breath test.`,
-    driver:'Your nominated driver must pass the kiosk breath test to collect the keys.',
+    driver:'Choose a trusted friend or contact. They must accept, arrive and pass the verified driver breath test before handover.',
     overnight:pickup ? collectNow : `Car parked overnight. Collect from ${collectAt} with a sober breath test.`}[screenStatus];
   setHTML($('phone'), `<div class="row small mut"><span>${esc(S.venue)}</span><span>${hm(S.t)}</span></div>
   <div class="guest-screen-nav">${travelDetails ? '<button class="btn" data-act="guest-home">← Back to home</button>' : '<span class="small mut">Home</span>'}</div>
   <div><div class="small mut">Hi ${esc(g.name.split(' ')[0])}</div><h3 style="font-size:20px">${esc(g.plate)}</h3></div>
   <div class="car ${c}"><div class="small" style="font-weight:600">${esc(g.access_label)}${g.slot ? ' · slot ' + esc(g.slot) : ''}</div><div class="big">${t}</div><div class="small">${esc(sub)}</div></div>
-  ${g.nudge ? `<div class="nudge" role="alert"><div class="nudge-head"><span class="nudge-dot" aria-hidden="true"></span><b>Heads up, ${esc(g.name.split(' ')[0])}</b><span class="nudge-risk">${Math.round(g.risk * 100)}% risk</span></div>
-    <p class="small">${aiModel() ? 'Our AI forecast' : 'Our risk forecast'} says you're likely to pass the limit within ${g.forecast_horizon_min} min (forecast ${pc(g.forecast_pct)}). Book a ride now and your car stays safely here until tomorrow.</p>
-    <button class="btn on" data-act="alt" data-v="ride">Book a ride home now</button><button class="btn" data-act="snooze">Remind me in 20 min</button>
-    <p class="small mut">${aiModel() ? `XGBoost model trained on ${Number(S.forecast_model.training_nights).toLocaleString()} simulated guest-nights. Uses bracelet trend, venue drink log and check-in details.` : 'Rule-based forecast (AI model not loaded). Uses bracelet trend and venue drink log.'}</p></div>` : ''}
+  ${g.nudge ? `<aside class="nudge" aria-label="Alcohol risk advisory"><div class="nudge-head"><span class="nudge-dot" aria-hidden="true"></span><b>Heads up, ${esc(g.name.split(' ')[0])}</b><span class="nudge-risk">${Math.round(g.risk * 100)}% risk</span></div>
+    <div class="nudge-summary"><p class="small">Risk of passing the limit within ${g.forecast_horizon_min} min.</p><button class="nudge-toggle" data-act="nudge-toggle" aria-expanded="${expandedNudges.has(g.id)}" aria-controls="guestNudgeAdvice">${expandedNudges.has(g.id) ? 'Minimize' : 'View advice'}</button></div>
+    <div id="guestNudgeAdvice" class="nudge-advice" ${expandedNudges.has(g.id) ? '' : 'hidden'}>
+      <p class="small">${aiModel() ? 'Our AI forecast' : 'Our risk forecast'} says you're likely to pass the limit within ${g.forecast_horizon_min} min (forecast ${pc(g.forecast_pct)}). Book a ride now and your car stays safely here until tomorrow.</p>
+      <button class="btn on" data-act="alt" data-v="ride">Book a ride home now</button><button class="btn" data-act="snooze">Remind me in 20 min</button>
+      <p class="small mut">${aiModel() ? `XGBoost model trained on ${Number(S.forecast_model.training_nights).toLocaleString()} simulated guest-nights. Uses bracelet trend, venue drink log and check-in details.` : 'Rule-based forecast (AI model not loaded). Uses bracelet trend and venue drink log.'}</p>
+    </div></aside>` : ''}
   <div class="card bracelet-card"><img class="bracelet-thumb" src="bracelet/bracelet-${['locked','voided'].includes(screenStatus) ? 'locked' : 'ok'}.webp" width="326" height="360" alt=""><div class="row"><b>Bracelet</b><span class="small ${k.returned ? 'mut' : g.sensor_sensed ? 'ok' : 'warn'}">${k.returned ? 'Returned' : g.skin_contact ? (g.sensor_sensed ? 'Skin contact OK · Sensor ready' : 'Skin contact OK · Sensor not ready') : g.bracelet === 'broken' ? 'Clasp broken' : 'Readings paused'}</span></div>
     ${k.returned ? '' : `<div class="gauge"><i style="left:calc(${pos}% - 2px)"></i></div><div class="row small"><span class="${g.reading_paused ? 'warn' : bc}">${g.reading_paused ? 'Paused' : bn}</span><span class="mut">${g.reading_paused ? 'Last reading ' + pc(v) + (g.reading_at == null ? '' : ' at ' + hm(g.reading_at)) : 'Updates every minute'}</span></div>`}</div>
   ${!k.returned && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' ? `<div class="acts"><p class="small mut">${g.bracelet === 'removed' ? 'Bracelet off. Last reading is held; no measurements are taken during this break.' : !g.sensor_sensed ? 'Sensor not ready. Check the bracelet fit; readings stay paused until wear detection and sensor checks pass.' : 'Need a short break? You can remove the bracelet and wear it again.'} Vehicle access stays in custody until checkout.</p><button class="btn" data-act="${g.bracelet === 'removed' ? 'wear' : 'tamper'}" ${g.bracelet === 'removed' ? '' : 'data-v="remove"'}>${g.bracelet === 'removed' ? 'Wear bracelet again' : 'Take a bracelet break'}</button></div>` : ''}
   <div class="card small"><div class="row"><span class="mut">Checked in</span><span>${hm(g.check_in)}</span></div><div class="row"><span class="mut">Drinks recorded by venue</span><span>${g.drinks_served}</span></div><p class="small mut">Venue log, not a bracelet measurement.</p></div>
+  ${g.status === 'driver' && travelDetails ? renderDriverFlow(g) : ''}
   ${g.status === 'ride' && travelDetails ? `<div class="acts"><button class="btn" data-act="cancel-ride">Cancel ride booking</button><p class="small mut">Cancels this simulated ride. Your vehicle stays in custody.</p></div>` : ''}
-  ${(stuck || hasTravelPlan) && !travelDetails ? `<div class="acts"><b class="small mut">Get home safely</b>
+  ${canChooseTravel && !travelDetails ? `<div class="acts"><b class="small mut">Get home safely</b>
     ${hasTravelPlan ? '<p class="small mut">Your arrangement is saved. Choosing a different option replaces it.</p>' : ''}
     <button class="btn on" data-act="${g.status === 'ride' ? 'guest-booking' : 'alt'}" data-v="ride">${g.status === 'ride' ? 'View ride booking' : 'Book a ride home'}</button>
     <button class="btn" data-act="${g.status === 'driver' ? 'guest-booking' : 'alt'}" data-v="driver">${g.status === 'driver' ? 'View designated driver' : 'Hand keys to a designated driver'}</button>
@@ -111,7 +160,8 @@ function renderKiosk() {
   const morningFail = held && open && b != null && !pass && k.breath_t >= S.pickup_from;
   const s1 = `<div class="step ${k.returned ? (k.damaged ? 'fail' : 'done') : ''}"><span class="n">1 · Return bracelet</span>
     ${k.returned ? `<b class="${k.damaged ? 'bad' : 'ok'}">${k.damaged ? 'Bracelet clasp damaged' : 'Intact, session closed'}</b>` : `<span class="small mut">Scan the bracelet to close the monitoring session.</span><button class="btn on" data-act="return">Scan bracelet</button>`}</div>`;
-  const s2 = `<div class="step ${b == null ? '' : pass ? 'done' : 'fail'}"><span class="n">2 · Breath test</span>
+  const driverCheckout = g.status === 'driver' || (done && g.released_to_driver);
+  const s2 = driverCheckout ? renderDriverKiosk(g) : `<div class="step ${b == null ? '' : pass ? 'done' : 'fail'}"><span class="n">2 · Breath test</span>
     ${previous ? `<p class="small mut">Previous test: ${pc(k.breath_pct)} at ${hm(k.breath_t)}.</p>` : ''}
     ${held && b == null ? '<span class="small warn">Fresh collection test required.</span>' : ''}
     ${b != null ? `<div class="read ${pass ? 'ok' : 'bad'}">${pc(b)}</div><span class="small mut">${k.breath_ug} µg/100ml breath · at ${hm(k.breath_t)}</span>` : ''}
@@ -121,7 +171,7 @@ function renderKiosk() {
     ${b != null && !pass && (canBlow || morningFail) ? `<span class="small warn">Over ${pc(L)}. Estimated ${g.retest_in_min} min until retest could pass.</span>` : ''}</div>`;
   const s3 = `<div class="step ${done ? 'done' : ''}"><span class="n">3 · Release vehicle</span>
     ${done ? `<b class="ok">${esc(g.release_msg)}</b><span class="small mut">${g.released_to_driver ? 'Released to designated driver' : g.collected_from ? 'Collected next morning' : 'Released to guest'} at ${hm(g.released_at)}</span>` :
-    g.status === 'driver' ? `<span class="small mut">Designated driver must blow under the limit.</span><button class="btn on" data-act="drvtest">Driver breath test</button>` :
+    g.status === 'driver' ? '<span class="small mut">Complete the nominated driver verification and breath test in step 2. Vehicle remains held until then.</span>' :
     `<span class="small mut">${held ? (open ? 'Unlocks after a sober morning breath test.' : `Held in custody until ${collectAt}.`) : 'Unlocks automatically after steps 1 and 2 pass.'}</span>`}</div>`;
   setHTML($('kiosk'), s1 + s2 + s3);
 }
@@ -158,7 +208,7 @@ function renderMonitoring() {
     const [, color, label] = ST[g.status];
     const activity = g.status === 'released' ? (g.released_to_driver ? 'Vehicle released to designated driver' : 'Vehicle released after breath test') :
       g.status === 'ride' ? 'Ride home arranged; vehicle held overnight' :
-      g.status === 'driver' ? 'Awaiting designated driver breath test' :
+      g.status === 'driver' ? driverStage(g) :
       g.status === 'overnight' ? 'Vehicle held for overnight parking' :
       g.kiosk.returned ? (g.kiosk.breath_pct == null ? 'Bracelet returned; awaiting breath test' : 'Breath test failed; awaiting retest or alternative') :
       g.status === 'voided' ? 'Bracelet clasp broken; staff review required' :
@@ -309,6 +359,12 @@ async function refresh() {
 }
 
 async function act(a, v) {
+  if (a === 'nudge-toggle') {
+    const id = guest().id;
+    if (expandedNudges.has(id)) expandedNudges.delete(id); else expandedNudges.add(id);
+    renderPhone();
+    return;
+  }
   if (a === 'alert-dismiss') { popIds.delete(+v); renderAlerts(); return; }
   if (a === 'alert-map') { popIds.delete(+v); showOnMap(S.alerts.find(x => x.id === +v).guest_id); return; }
   if (a === 'alert-all') { selectView($('tab-alerts')); $('tab-alerts').focus(); return; }
@@ -318,19 +374,33 @@ async function act(a, v) {
     $('phone').scrollTop = 0;
     return;
   }
+  if (a === 'driver-select') {
+    driverSelections.set(guest().id, +v);
+    renderPhone();
+    return;
+  }
+  if (a === 'driver-add') {
+    contactDialogGuestId = guest().id;
+    $('driverContactForm').reset();
+    $('driverContactError').hidden = true;
+    $('driverContactDialog').showModal();
+    return;
+  }
   if (busy) return; busy = true;
   const g = guest(), G = `/guests/${g.id}`;
   try {
     if (a === 'speed') await api('/clock', {speed: +v});
     if (a === 'skip') await api('/clock/skip', {minutes: 30});
-    if (a === 'reset') { await api('/reset', {}); guestScreens.clear(); }
+    if (a === 'reset') { await api('/reset', {}); guestScreens.clear(); driverSelections.clear(); expandedNudges.clear(); }
     if (a === 'drink') await api(G + '/drinks', {kind: v});
     if (a === 'signal') await api(G + '/bracelet/signal', {sensed: v === 'on'});
     if (a === 'wear') await api(G + '/bracelet/wear', {});
     if (a === 'tamper') await api(G + '/tamper', {kind: v});
     if (a === 'return') await api(G + '/kiosk/return', {});
     if (a === 'breath') await api(G + '/kiosk/breath', {});
-    if (a === 'drvtest') await api(G + '/kiosk/driver-test', {});
+    if (a === 'drvtest') await api(G + '/kiosk/driver-test', {driver_bac: v === 'fail' ? .12 : 0});
+    if (a === 'driver-request') await api(G + '/driver/request', {contact_id: driverSelections.get(g.id) || g.driver_contacts[0]?.id, channel: v});
+    if (a === 'driver-event') await api(G + '/driver/event', {action: v});
     if (a === 'morning') await api(G + '/kiosk/morning', {});
     if (a === 'to-morning') await api('/clock/morning', {});
     if (a === 'failed-pickup-demo') {
@@ -361,6 +431,7 @@ $('ci').addEventListener('submit', async e => { e.preventDefault();
     sel = r.id; $('ciName').value = ''; refresh(); } catch (err) { toast(err.message); } });
 
 function selectAudience(audience) {
+  if (audience !== 'guest' && $('driverContactDialog').open) $('driverContactDialog').close();
   document.body.dataset.audience = audience;
   $('audience-guest').setAttribute('aria-pressed', String(audience === 'guest'));
   $('audience-security').setAttribute('aria-pressed', String(audience === 'security'));
@@ -628,6 +699,28 @@ $('patronDialogOperations').addEventListener('click', () => {
   $('patronDialog').close();
   selectView($('tab-operations'));
   $('tab-operations').focus();
+});
+
+$('driverContactBack').addEventListener('click', () => $('driverContactDialog').close());
+$('driverContactDialog').addEventListener('click', e => {
+  if (e.target === $('driverContactDialog')) $('driverContactDialog').close();
+});
+$('driverContactForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if ($('driverContactSave').disabled) return;
+  $('driverContactSave').disabled = true;
+  const gid = contactDialogGuestId;
+  try {
+    const contact = await api(`/guests/${gid}/driver/contacts`, {
+      name: $('driverContactName').value.trim(), phone: $('driverContactPhone').value.trim(), source: $('driverContactSource').value,
+    });
+    driverSelections.set(gid, contact.id);
+    $('driverContactDialog').close();
+    await refresh();
+  } catch (error) {
+    $('driverContactError').textContent = error.message;
+    $('driverContactError').hidden = false;
+  } finally { $('driverContactSave').disabled = false; }
 });
 
 // Bridge for demo.js (this file is block-scoped).

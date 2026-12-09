@@ -118,16 +118,36 @@ def test_drunk_guest_fails_breath_and_gets_alternatives():
     assert not res["passed"] and res["retest_in_min"] > 0
     assert g.status == Status.LOCKED
     v.choose_alternative(g.id, "driver")
+    v.request_driver(g.id, 1, "message")
+    for action in ("accept", "arrive", "verify"):
+        v.driver_event(g.id, action)
     assert v.driver_breath_test(g.id)["passed"]
     assert g.status == Status.RELEASED and g.released_to_driver
 
 
-def test_alternatives_blocked_when_not_locked():
+@pytest.mark.parametrize("choice", ["ride", "driver", "overnight"])
+def test_travel_options_available_before_limit(choice):
     v = Venue(seed=1)
     g = drinker(v, [])
     v.advance(5)
-    with pytest.raises(ValueError):
-        v.choose_alternative(g.id, "ride")
+    bay = g.parking_bay
+    assert g.status == Status.MONITORING and not g.nudge_active
+    v.choose_alternative(g.id, choice)
+    assert g.status.value == choice
+    assert g.access.locked and g.parking_bay == bay
+    assert not g.released_to_driver
+
+
+def test_travel_options_blocked_after_release():
+    v = Venue(seed=1)
+    g = drinker(v, [])
+    v.advance(5)
+    v.return_bracelet(g.id)
+    assert v.breath_test(g.id)["passed"]
+    for choice in ("ride", "driver", "overnight"):
+        with pytest.raises(ValueError):
+            v.choose_alternative(g.id, choice)
+    assert g.status == Status.RELEASED and not g.access.locked
 
 
 def test_limit_validation():

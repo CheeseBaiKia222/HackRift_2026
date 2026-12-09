@@ -37,6 +37,9 @@ class ParkingTests(unittest.TestCase):
                 self.v.choose_alternative(g.id,choice)
                 self.assertEqual(g.parking_bay,bay)
                 if choice=='driver':
+                    self.v.request_driver(g.id,1,"message")
+                    for action in ("accept","arrive","verify"):self.v.driver_event(g.id,action)
+                    self.v.return_bracelet(g.id)
                     self.assertTrue(self.v.driver_breath_test(g.id)['passed'])
                     self.assertIsNone(g.parking_bay)
     def test_full_carpark_rejects_until_bay_freed(self):

@@ -65,3 +65,21 @@ class KioskState:
     breath_pct: Optional[float] = None
     breath_ug: Optional[int] = None
     breath_t: Optional[int] = None
+
+
+@dataclass
+class DriverContact:
+    id: int
+    name: str
+    phone: str
+    source: str                  # "here" or "contact"; fictional demo contacts
+
+
+@dataclass
+class DriverRequest:
+    contact_id: int
+    channel: str                 # simulated "call" or "message"
+    requested_at: int
+    state: str = "waiting"       # waiting, accepted, declined, no_response, arrived, cancelled, completed
+    identity_verified: bool = False
+    breath_pct: Optional[float] = None

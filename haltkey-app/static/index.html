@@ -245,6 +245,18 @@
   </div>
 </dialog>
 
+<dialog id="driverContactDialog" class="patron-dialog" aria-labelledby="driverContactTitle">
+  <form id="driverContactForm" class="patron-dialog-card driver-contact-form">
+    <header class="patron-dialog-header"><h2 id="driverContactTitle">Add trusted driver</h2><button class="btn" id="driverContactBack" type="button">← Back</button></header>
+    <p class="small mut">Use fictional details. No call or message will be sent.</p>
+    <label>Name<input id="driverContactName" required maxlength="40" autocomplete="off" autofocus></label>
+    <label>Demo phone number<input id="driverContactPhone" type="tel" required minlength="5" maxlength="24" placeholder="0000 0104" autocomplete="off"></label>
+    <label>This person is<select id="driverContactSource"><option value="contact">From my contact list</option><option value="here">A friend already at the venue</option></select></label>
+    <p class="small warn" id="driverContactError" role="alert" hidden></p>
+    <button class="btn on" id="driverContactSave" type="submit">Save demo contact</button>
+  </form>
+</dialog>
+
 <script src="tracking.js"></script>
 <script src="app.js"></script>
 <script src="intro.js"></script>

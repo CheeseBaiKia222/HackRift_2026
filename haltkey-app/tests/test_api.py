@@ -34,3 +34,16 @@ def test_validation_errors():
         assert c.post("/api/guests/999/drinks", json={"kind": "beer"}).status_code == 404
         assert c.post("/api/guests/1/drinks", json={"kind": "absinthe"}).status_code == 422
         assert c.post("/api/clock", json={"speed": 7}).status_code == 422
+
+
+def test_sober_guest_can_choose_each_travel_option_over_http():
+    for choice in ("ride", "driver", "overnight"):
+        with client() as c:
+            gid = c.post("/api/guests", json={"name":"Planning ahead"}).json()["id"]
+            before = next(g for g in c.get("/api/state").json()["guests"] if g["id"] == gid)
+            assert before["status"] == "monitoring" and not before["nudge"]
+            assert c.post(f"/api/guests/{gid}/alternative", json={"choice":choice}).status_code == 200
+            after = next(g for g in c.get("/api/state").json()["guests"] if g["id"] == gid)
+            assert after["status"] == choice
+            assert after["parking_bay"] == before["parking_bay"]
+            assert after["released_at"] is None

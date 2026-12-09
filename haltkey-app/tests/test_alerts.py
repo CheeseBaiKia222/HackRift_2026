@@ -87,6 +87,10 @@ def test_failed_driver_test_alerts_security():
     v, g = venue()
     lock_by_drinking(v, g)
     v.choose_alternative(g.id, "driver")
+    v.request_driver(g.id, 1, "call")
+    for action in ("accept", "arrive", "verify"):
+        v.driver_event(g.id, action)
+    v.return_bracelet(g.id)
     v.driver_breath_test(g.id, driver_bac=0.12)
     assert alerts(v, kind="driver", team="security")
 
