@@ -98,6 +98,11 @@
       <h3 style="margin-bottom:12px">Check in a guest</h3>
       <form class="ci" id="ci">
         <label class="full">Name<input id="ciName" required maxlength="40" placeholder="Guest name"></label>
+        <div class="full ci-plate">
+          <label for="ciPlate">Vehicle licence plate</label>
+          <div class="plate-input"><input id="ciPlate" maxlength="20" placeholder="e.g. SMD 700 A" aria-describedby="ciPlateHelp" autocapitalize="characters" spellcheck="false"><button class="btn" id="ciRandomPlate" type="button">Randomise</button></div>
+          <span class="small mut" id="ciPlateHelp">Enter a plate, or leave blank for a random demo plate.</span>
+        </div>
         <label>Body weight (kg)<input id="ciW" type="number" min="40" max="160" value="70" required></label>
         <label>Sex (for Widmark model)<select id="ciS"><option value="male">Male</option><option value="female">Female</option></select></label>
         <label class="full">Vehicle access<select id="ciA"><option value="locker">Smart key locker</option><option value="digital">Connected-car digital key</option><option value="gate">Car park exit barrier</option></select></label>

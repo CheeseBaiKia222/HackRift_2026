@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .models import Status
 from .seed import build_demo_venue, build_story_venue, build_morning_retest_venue
@@ -88,6 +88,14 @@ class CheckInIn(BaseModel):
     weight_kg: float = Field(70, ge=40, le=160)
     sex: Literal["male", "female"] = "male"
     access: Literal["locker", "digital", "gate"] = "locker"
+    plate: str | None = Field(None, max_length=20, pattern=r"^[A-Z0-9]+(?:[ -][A-Z0-9]+)*$")
+
+    @field_validator("plate", mode="before")
+    @classmethod
+    def normalize_plate(cls, value):
+        if isinstance(value, str):
+            return " ".join(value.upper().split()) or None
+        return value
 
 
 class DrinkIn(BaseModel):
@@ -236,7 +244,7 @@ def settings(body: SettingsIn):
 def check_in(body: CheckInIn):
     with sim.lock:
         v = sim.venue
-        g = v.check_in(body.name, body.weight_kg, body.sex, body.access, at=v.t + 1)
+        g = v.check_in(body.name, body.weight_kg, body.sex, body.access, plate=body.plate, at=v.t + 1)
         v.advance(1)
         return {"id": g.id}
 

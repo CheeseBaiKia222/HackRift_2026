@@ -149,6 +149,9 @@ tbody tr:focus-visible { outline-offset: -3px; }
 form.ci { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 form.ci label { display: grid; gap: 6px; font-size: 13px; color: var(--mut); }
 form.ci .full { grid-column: 1 / -1; }
+.ci-plate { display: grid; gap: 6px; }
+.plate-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.plate-input input { width: 100%; text-transform: uppercase; }
 .cctv-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 28px; }
 .cctv-heading h2 { font-size: 30px; }
 .cctv-heading p { color: var(--mut); font-size: 14px; }
