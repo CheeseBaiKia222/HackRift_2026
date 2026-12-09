@@ -165,6 +165,7 @@ function renderMonitoring() {
 const TEAM = {security: 'Security', bar: 'Bar', all: 'All alerts'};
 let staffId = 'manager', alertsOpen = false, lastAlertId = null, lastAlertT = 0;
 const popIds = new Set();
+let demoGid = null;   // set by demo.js while the scripted story runs: only its alerts pop up
 function renderAlerts() {
   if (!S) return;
   if (!S.alerts) { // Older running server without alerts.
@@ -204,7 +205,7 @@ function renderAlerts() {
     (open.length ? `<ul class="alert-list">${open.map(row).join('')}</ul>` : '<p class="mut alert-empty">Nothing waiting. Locked cars, broken bracelets and failed breath tests show up here.</p>') +
     (handled.length ? `<h3>Handled (${handled.length})</h3><ul class="alert-list">${handled.map(row).join('')}</ul>` : ''));
 
-  const pops = open.filter(a => popIds.has(a.id));
+  const pops = open.filter(a => popIds.has(a.id) && (demoGid == null || a.guest_id === demoGid));
   $('alertPops').hidden = !pops.length;
   setHTML($('alertPops'), pops.slice(0, 2).map(a => `<article class="alert-pop ${a.team}"><div class="alert-pop-head"><span class="small mut">${TEAM[a.team]} · ${hm(a.t)}</span><button class="alert-x" data-act="alert-dismiss" data-v="${a.id}" aria-label="Dismiss: ${esc(a.title)}">×</button></div>
     <h4>${esc(a.title)}</h4><p class="small">${esc(a.msg)}</p><div class="alert-buttons">${buttons(a)}</div></article>`).join('') +
@@ -351,6 +352,24 @@ $('carparkVideo').addEventListener('timeupdate', () => {
   lastVideoT = t;
 });
 $('watchGuest').addEventListener('change', () => { watchGid = +$('watchGuest').value; watchPinned = true; firedTracks.clear(); renderWatch(); });
+
+// Club cameras: replay YOLO11 headcounts (static/CCTV/crowd_counts.json) in sync with each video.
+let crowd = {};
+const CROWD_LEVEL = {normal: ['Normal', 'ok'], busy: ['Busy', 'warn'], over: ['Over limit', 'bad']};
+function renderCrowd(id, t = 0) {
+  const c = crowd[id], el = $('crowd-' + id);
+  if (!el) return;
+  if (!c) { setHTML(el, '<span class="small mut">Crowd counts not loaded. Run <code>python -m haltkey.crowd</code>.</span>'); return; }
+  let n = c.counts[0][1];
+  for (const [ts, v] of c.counts) { if (ts > t) break; n = v; }
+  const lv = n >= c.limit ? 'over' : n >= c.busy_from ? 'busy' : 'normal', [lab, cl] = CROWD_LEVEL[lv];
+  setHTML(el, `<div class="crowd-count"><span class="small mut">People in view</span><b class="${cl}">${n}</b><span class="small mut">/ ${c.limit} limit</span><span class="chip ${cl}">${lab}</span></div>
+    <div class="crowd-bar"><i class="${cl}" style="width:${Math.min(100, n / c.limit * 100)}%"></i></div>
+    <p class="small mut">${lv === 'over' ? 'Over this view\'s limit: send floor staff to ease the crowd.' : lv === 'busy' ? 'Getting busy. Keep an eye on this area.' : 'Comfortable.'} Clip peak ${c.peak}, average ${c.average}.</p>`);
+}
+fetch('CCTV/crowd_counts.json').then(r => r.json()).then(j => { crowd = j.cameras || {}; Object.keys(crowd).forEach(id => renderCrowd(id)); })
+  .catch(() => { renderCrowd('lvl1'); renderCrowd('lvl2'); });
+for (const v of document.querySelectorAll('video[data-crowd]')) v.addEventListener('timeupdate', () => renderCrowd(v.dataset.crowd, v.currentTime));
 
 const cctvVideos = [...document.querySelectorAll('video[data-cctv]')];
 for (const video of cctvVideos) video.volume = .1;
@@ -541,6 +560,16 @@ $('patronDialogOperations').addEventListener('click', () => {
   selectView($('tab-operations'));
   $('tab-operations').focus();
 });
+
+// Bridge for demo.js (this file is block-scoped).
+window.haltkey = {
+  api, refresh, toast, selectAudience, selectView, pc, hm, $,
+  get state() { return S; },
+  select(id) { sel = id; },
+  setDemoGuest(id) { demoGid = id; },
+  watch(id) { watchGid = id; watchPinned = id != null; firedTracks.clear(); watchLog.length = 0; },
+  cameraAlerted: () => watchLog.some(e => e.alert),
+};
 
 refresh(); setInterval(() => { if (!busy) refresh(); }, 500);
 }

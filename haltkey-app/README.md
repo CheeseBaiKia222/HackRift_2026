@@ -27,6 +27,27 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
+## Demo mode (for the pitch)
+
+Click **▶ Demo mode** in the header. A caption bar walks through one guest's night in 10 steps,
+driving the real app (nothing is pre-recorded):
+
+1. Ryan checks in; his car key goes into the locker.
+2. A beer and a cocktail: the bracelet still reads about 0 (skin lag).
+3. Third drink: the XGBoost **AI nudge** offers a ride while the bracelet still reads about 0.
+4. Security sees the same AI risk score.
+5. He snoozes the nudge and orders a shot.
+6. **Car locked** before he reaches it; security and the bar are alerted.
+7. Car park camera: **YOLO11** sees someone at his locked car and alerts security.
+8. Kiosk: bracelet returned, **breath test fails** (about 0.10%).
+9. He books a ride; the car stays overnight.
+10. Recap of the four layers.
+
+Press **Next ▶**, the space bar or → to advance, **Auto-play** for a hands-free run (9 s per step,
+good for recording a backup video), and **Exit demo** or Esc to hand the app back with the clock
+running. The demo resets the venue, pauses the clock and adds a fresh guest, so the story plays
+out the same way every time; only the demo guest's alerts pop up while it runs.
+
 ## Project layout
 
 ```
@@ -40,13 +61,15 @@ haltkey-app/
 │   ├── ml.py          XGBoost features + model loading (rule fallback)
 │   ├── train.py       Generates simulated nights, trains and evaluates the model
 │   ├── vision.py      YOLO11 car park processing (annotated video + events)
+│   ├── crowd.py       YOLO11 anonymous crowd counts for the club cameras
 │   ├── ai_model/      Trained model files + metrics.json
 │   ├── seed.py        Five sample guests so the demo opens mid-evening (21:10)
 │   ├── api.py         FastAPI app: background clock + REST endpoints + serves the frontend
 │   └── __main__.py    `python -m haltkey` entry point
 ├── static/
 │   ├── index.html     Guest app, lag chart, checkout kiosk and venue console
-│   └── app.js         Thin client: polls /api/state every 500 ms, posts actions
+│   ├── app.js         Thin client: polls /api/state every 500 ms, posts actions
+│   └── demo.js        Scripted pitch demo (caption bar + step controller)
 └── tests/             pytest: physiology, lag, lock rules, tamper, kiosk, HTTP loop
 ```
 
@@ -136,6 +159,33 @@ plates come from check-in, not from the video. The footage is recorded and repla
 not a live feed. **Licence:** `ultralytics` (YOLO11) is AGPL-3.0; a commercial product would
 need an Ultralytics licence or another detector.
 
+## AI crowd monitoring (YOLO11)
+
+Cameras 01 and 02 (Level 1 and Level 2) play club footage processed by **YOLO11s + ByteTrack**,
+counting people **anonymously**: each person gets a tracking number only. There is no face
+recognition and no link to guest names. Names in Haltkey come from bracelet check-in, never
+from cameras.
+
+- **Processing** (`haltkey/crowd.py`, run once before the demo, about 20 s on a Mac's GPU):
+  people are tracked at 1280 px (they are small in these wide shots; 640 px finds about half).
+  Headcount = people in view, smoothed with a 1-second rolling median.
+- **Limits:** each camera view has a venue-set limit (`CAMERAS` in `crowd.py`, 30 for both).
+  Busy from 75% of the limit, *over limit* at or above it.
+- **Outputs:** `static/CCTV/ClubLvl1_ai.mp4`, `ClubLvl2_ai.mp4` (annotated, H.264) and
+  `static/CCTV/crowd_counts.json` (headcount every 0.5 s).
+- **In the app:** under each club camera, a live headcount, a Normal / Busy / Over limit badge
+  and a fill bar follow the video as it plays.
+
+On the demo clips: Level 1 averages 28.5 people in view (peak 31, so it briefly goes over
+limit); Level 2 averages 21.5 (peak 23, normal to busy).
+
+Re-run with `python -m haltkey.crowd` (needs `requirements-vision.txt`).
+
+**Limits of this demo:** counts are people *detected in view*, not everyone on the level;
+seated or hidden people can be missed in dark, crowded scenes. The limits are example values,
+not fire-code capacities. Crowding shows on the CCTV tab only; it does not raise staff alerts
+(those are tied to a guest).
+
 ## API
 
 | Method | Path | Body |
@@ -158,6 +208,8 @@ need an Ultralytics licence or another detector.
 | POST | `/api/guests/{id}/nudge/snooze` | — (hides the nudge for 20 min) |
 | POST | `/api/guests/{id}/alternative` | `{"choice": "ride\|driver\|overnight"}` |
 | POST | `/api/guests/{id}/ride/cancel` | — |
+| POST | `/api/demo/start` | — (fresh venue + story guest, clock paused; returns `guest_id`) |
+| POST | `/api/demo/advance` | `{"guest_id", "until": "nudge\|locked", "max_minutes": 240}` |
 | POST | `/api/alerts/{id}/ack` | `{"staff_id": "manager\|aisha\|ben\|chloe"}` |
 
 Rule violations return 400 with a `detail` message, unknown guests or alerts 404, bad input 422.

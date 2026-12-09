@@ -48,14 +48,14 @@ def _device() -> str:
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
-def track(source: Path, model_name: str, conf: float):
+def track(source: Path, model_name: str, conf: float, classes=(PERSON, CAR), imgsz: int = 640):
     """Return per-frame tracked boxes: [{track_id: (cls, x1, y1, x2, y2, conf)}]."""
     from ultralytics import YOLO
 
     model = YOLO(model_name)
     frames = []
     for r in model.track(str(source), stream=True, persist=True, tracker="bytetrack.yaml",
-                         classes=[PERSON, CAR], conf=conf, device=_device(), verbose=False):
+                         classes=list(classes), conf=conf, imgsz=imgsz, device=_device(), verbose=False):
         boxes = {}
         if r.boxes.id is not None:
             for c, i, xyxy, cf in zip(r.boxes.cls.tolist(), r.boxes.id.tolist(),
