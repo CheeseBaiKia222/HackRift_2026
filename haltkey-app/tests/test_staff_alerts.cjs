@@ -17,7 +17,8 @@ const start = 'refresh(); setInterval(() => { if (!busy) refresh(); }, 500);';
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 assert.ok(app.includes(start));
 const requests = [];
-const context = {document, ResizeObserver: class { observe() {} }, fetch: (url, options) => { requests.push([url, options.body]); return new Promise(() => {}) }};
+const context = {document, ResizeObserver: class { observe() {} }, fetch: (url, options = {}) => { requests.push([url, options.body]); return new Promise(() => {}) }};
+context.window = context;
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root, 'tracking.js'), 'utf8') + '\n' +
   app.replace(start, 'globalThis.test={act,render,selectView,state(s){S=s}};'), context);
