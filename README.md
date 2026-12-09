@@ -36,6 +36,27 @@ it. Staff who try to stop a guest face an argument in the car park.
 
 The breath test is always the final gate. The AI warns early; it never releases a car.
 
+## The bracelet
+
+A reusable sensor pod on a platinum-cured silicone strap. **Wear detection and alcohol detection
+are separate checks**, so a reading of zero from a sober guest is never confused with an empty wrist.
+
+| Assembled | Inside (exploded, x-ray) | Skin side |
+|---|---|---|
+| ![Haltkey bracelet assembled](haltkey-app/docs/bracelet/bracelet-assembled.jpg) | ![Exploded view](haltkey-app/docs/bracelet/bracelet-exploded.jpg) | ![Underside sensors](haltkey-app/docs/bracelet/bracelet-underside.jpg) |
+
+| Job | Parts |
+|---|---|
+| Alcohol check | Membrane-sealed port into a vapour-sampling chamber with an electrochemical ethanol sensor and an SHT40 humidity sensor |
+| Wear check | Capacitive skin electrodes, TMP117 skin-temperature pad, soft silicone gasket (optional optical pulse window later) |
+| Tamper | Reusable adjustable clasp with a Hall-effect sensor and magnet; a continuity wire in the strap makes a cut count as tampering |
+| Staff and kiosk | Status light (teal monitoring, coral locked), NFC for checkout tap, Bluetooth to the venue console, haptic nudge |
+| Charging | Sealed contacts on the pod and a pogo-pin dock, so there is no exposed USB port |
+
+Pod 40 × 32 × 13 mm, strap 24 mm. In the app, open **Security view → Bracelet 3D** to orbit,
+explode and x-ray the model, or go to http://127.0.0.1:8000/bracelet/. This is a concept model:
+sensor module, battery and clasp hardware are placeholder sizes until supplier parts are chosen.
+
 ## Where the AI is
 
 | AI | What it does | Results |

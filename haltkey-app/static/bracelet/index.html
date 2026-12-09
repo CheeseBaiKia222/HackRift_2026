@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Haltkey bracelet 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: product engineering review: precise, calm, honest about what is proposed.
+   IDEA: an industrial designer's turntable: the bracelet on a lit stage, pulled apart on demand.
+   PICTURE: the live 3D model on a wrist, with exploded and x-ray views.
+   COLOUR and TYPE: Haltkey petrol ground, teal for wear checks, coral for alerts; Archivo + Inter.
+   LAYOUT: title, then stage | part inspector, then dimensions, bill of materials and limits. */
+:root{color-scheme:dark;--bg:#0f1a1c;--pan:#172427;--pan2:#1e2f33;--line:#2a3f44;--ink:#eef4f2;--mut:#9bb0ad;--teal:#46d1b0;--coral:#ff5a47;--yel:#e9c64a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;margin:0;line-height:1.08;text-wrap:balance}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.mut{color:var(--mut)}.small{font-size:13px}
+button{font:inherit;color:inherit}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);cursor:pointer;white-space:nowrap;font-size:15px}
+.btn:hover{border-color:var(--mut)}.btn:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.btn.on{background:var(--teal);color:#062019;border-color:var(--teal);font-weight:600}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hd{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+.hd h1{font-size:clamp(32px,4.4vw,50px);letter-spacing:-.015em}
+.hd p{margin:10px 0 0;max-width:62ch;color:var(--mut)}
+.tags{display:flex;gap:8px;flex-wrap:wrap}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--teal);text-decoration:none;font-weight:600;font-size:15px;margin-bottom:6px}.back:hover{text-decoration:underline}
+.tag{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+</style>
+<header class="band" style="padding-bottom:12px"><div class="wrap hd">
+  <div><a href="/" class="back">← Back to venue app</a><h1>The Haltkey bracelet, in 3D</h1>
+  <p>A reusable sensor pod on a platinum-cured silicone strap. Wear detection and alcohol detection are separate checks, so a sober reading of zero is never mistaken for an empty wrist.</p></div>
+  <div class="tags"><span class="tag">Concept model · mm</span><span class="tag">Pod 40 × 32 × 13</span><span class="tag">Strap 24 wide</span></div>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.stage{position:relative;height:min(72vh,680px);min-height:420px;border-radius:22px;overflow:hidden;border:1px solid var(--line);
+  background:radial-gradient(120% 90% at 50% 30%,#21363a 0%,#132124 55%,#0b1416 100%)}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:15px;pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:8px}
+.bar label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);padding:0 6px}
+.bar input[type=range]{width:120px;accent-color:var(--teal)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg .btn{border:0;border-radius:0}
+.views{position:absolute;top:12px;left:12px;display:flex;flex-wrap:wrap;gap:6px}
+.views .btn{min-height:38px;padding:6px 12px;font-size:14px;background:rgb(11 20 22/.8)}.views .btn.on{background:var(--teal);color:#062019}
+.hint{position:absolute;top:16px;right:16px;font-size:13px;color:var(--mut)}
+@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.hint{display:none}.stage{height:62vh}}
+</style>
+<main class="band" style="padding-top:12px"><div class="wrap main">
+  <section aria-label="3D model">
+    <div class="stage" id="stage">
+      <div class="load" id="load">Loading model…</div>
+      <div class="views" id="views"></div>
+      <div class="hint">Drag to orbit · scroll to zoom · click a part</div>
+    </div>
+      <div class="bar">
+        <label>Explode <input type="range" id="explode" min="0" max="1" step="0.01" value="0"></label>
+        <button class="btn" id="xray" aria-pressed="false">X-ray</button>
+        <button class="btn on" id="wrist" aria-pressed="true">Wrist</button>
+        <button class="btn" id="dockBtn" aria-pressed="false">Charging dock</button>
+        <span class="small mut" style="padding-left:6px">Status light</span>
+        <div class="seg" id="status"></div>
+      </div>
+  </section>
+
+<style>
+.insp{display:grid;gap:16px}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:18px;padding:18px}
+.card h2{font-size:24px;margin:4px 0 8px}
+.src{display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px}
+.src.n{background:#14453c;color:var(--teal)}.src.p{background:#463d16;color:var(--yel)}
+dl{margin:10px 0 0;display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:6px 10px;font-size:15px}
+dt{color:var(--mut)}dd{margin:0}
+.groups{display:grid;gap:12px}
+.grp h3{font-size:14px;color:var(--mut);font-family:Inter;font-weight:600;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:5px 11px;border-radius:99px;border:1px solid var(--line);background:var(--pan2);font-size:14px;cursor:pointer;display:flex;align-items:center;gap:7px}
+.chip i{width:9px;height:9px;border-radius:50%;flex:none}
+.chip.sel{border-color:var(--teal);background:#183f3a}
+</style>
+  <aside class="insp" aria-label="Part inspector">
+    <div class="card" id="info" aria-live="polite"></div>
+    <div class="card groups" id="groups"></div>
+  </aside>
+</div></main>
+
+<style>
+.specs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:28px}
+.dims{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.dim{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:14px}
+.dim b{display:block;font-family:Archivo;font-size:26px;line-height:1.1;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:14px}
+th{text-align:left;font-weight:500;color:var(--mut);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.lim{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+.lim div{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:15px}
+.lim b{display:block;margin-bottom:4px}
+@media(max-width:900px){.specs{grid-template-columns:minmax(0,1fr)}.lim{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.lim{grid-template-columns:minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}}
+</style>
+<section class="band" style="background:#0b1416;border-top:1px solid var(--line)"><div class="wrap">
+  <div class="specs">
+    <div>
+      <h2 style="font-size:28px">Key dimensions</h2>
+      <div class="dims">
+        <div class="dim"><span class="small mut">Pod footprint</span><b>40 × 32 mm</b></div>
+        <div class="dim"><span class="small mut">Pod height</span><b>13 mm</b><span class="small mut">+1.5 mm gasket</span></div>
+        <div class="dim"><span class="small mut">Strap</span><b>24 × 2.6 mm</b><span class="small mut">5 adjustment holes</span></div>
+        <div class="dim"><span class="small mut">Fits wrist</span><b>≈ 60 × 44 mm</b><span class="small mut">modelled average</span></div>
+        <div class="dim"><span class="small mut">Sampling port</span><b>Ø 9 mm</b><span class="small mut">membrane-sealed</span></div>
+        <div class="dim"><span class="small mut">Clasp</span><b>Hall + magnet</b><span class="small mut">logs every opening</span></div>
+      </div>
+    </div>
+    <div>
+      <h2 style="font-size:28px">Sensors and parts</h2>
+      <div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Candidate</th><th>Job</th></tr></thead><tbody id="bom"></tbody></table></div>
+    </div>
+  </div>
+  <h2 style="font-size:28px;margin-top:36px">What the bracelet can honestly claim</h2>
+  <div class="lim">
+    <div><b>Has the person been drinking?</b><span class="mut">Detects drinking episodes, with some missed events and false alerts.</span></div>
+    <div><b>Is their level rising or falling?</b><span class="mut">Tracks the trend, with a delay of roughly 30–45 minutes.</span></div>
+    <div><b>What is their BAC now?</b><span class="mut">Estimates it; accuracy depends on the sensor and model. The kiosk breath test is the gate.</span></div>
+    <div><b>How many drinks exactly?</b><span class="mut">Only roughly. One 84-person study had a 2.8-drink average error, so no exact counts.</span></div>
+  </div>
+  <p class="small mut" style="margin-top:24px">Concept geometry for a hackathon prototype. Sensor modules, battery and clasp hardware are placeholders sized from typical parts, to be replaced with supplier dimensions.</p>
+</div></section>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = id => document.getElementById(id);
+const N = 'From project notes', P = 'Proposed';
+// name: [label, group, colour, material settings, explode offset (mm), source, material text, job]
+const PARTS = {
+  top_shell:['Top shell','Housing and strap','#2b3236',{r:.42},[0,0,26],N,'Rounded PC/ABS','Protects the electronics; the reusable pod is cleaned and re-issued between patrons.'],
+  bottom_shell:['Bottom shell and lugs','Housing and strap','#3a4448',{r:.45},[0,0,0],N,'Rounded PC/ABS','Carries every skin-side sensor and the spring-bar lugs for the strap.'],
+  light_pipe:['Status light','Electronics','#46d1b0',{glow:1},[0,0,36],P,'Clear polycarbonate light pipe','Lets door and valet staff see the session state at a glance: teal monitoring, coral locked, flashing coral tamper.'],
+  gasket:['Skin-facing gasket','Wear check','#8fa9a5',{r:.85},[0,0,-14],N,'Soft silicone','Seals around the sampling area and keeps the pod positioned without heavy strap pressure.'],
+  membrane:['Protective membrane','Alcohol check','#f1f1ec',{r:.9},[0,0,-7],N,'Supplier-approved membrane','Admits vapour leaving the skin while keeping sweat and dirt out of the electronics. Compatibility needs testing.'],
+  sampling_chamber:['Vapour-sampling chamber','Alcohol check','#6c7c80',{r:.5,op:.55},[0,0,2],N,'Moulded chamber','Holds the vapour between skin and sensor so the electrochemical cell and humidity sensor read the same air.'],
+  fuel_cell:['Electrochemical ethanol sensor','Alcohol check','#bac1c5',{m:.85,r:.3},[0,0,4],N,'Specialist transdermal module','Measures alcohol vapour leaving the skin. Fuel-cell sensing is the established approach (as used by SCRAM). Not an MQ-3: its heater is too hot and power-hungry for a wearable.'],
+  sht40:['Humidity sensor (SHT40)','Alcohol check','#1a1d1f',{r:.4},[0,0,6],N,'Sensirion SHT40','Measures moisture inside the chamber to correct the alcohol reading. Humidity alone cannot prove whose skin it came from.'],
+  tmp117_pad:['Skin-temperature pad (TMP117)','Wear check','#cfd4d8',{m:1,r:.22},[0,0,-10],N,'Stainless pad over TI TMP117','A second sign the pod is on a living wrist. It measures temperature, not alcohol.'],
+  optical_window:['Optical pulse window (optional)','Wear check','#0d1214',{r:.06},[0,0,-10],N,'Tinted window','Later option if testing shows it improves wear detection. A pulse still does not prove wrist placement or identity.'],
+  skin_electrodes:['Capacitive skin electrodes','Wear check','#d8b766',{m:1,r:.25},[0,0,-10],N,'Gold-plated stainless','Detect whether the underside is against skin. Combined with temperature rather than trusted alone.'],
+  charge_contacts:['Sealed charging contacts','Charging','#d8b766',{m:1,r:.25},[0,0,-10],N,'Flush gold pads','Charge on the dock without an exposed USB socket on the worn bracelet.'],
+  pcb:['Main board','Electronics','#1f6d50',{r:.55},[0,0,8],P,'4-layer PCB','Ties the sensors, radio and power together.'],
+  battery:['Battery','Electronics','#c6cbd0',{m:.55,r:.38},[0,0,14],P,'LiPo pouch, about 23 × 17 × 3 mm','Sized for one long night of minute-by-minute readings plus margin.'],
+  ble_mcu:['Bluetooth chip','Electronics','#121416',{r:.3},[0,0,10],P,'BLE system-on-chip (e.g. nRF52 series)','Streams readings and tamper events to the venue console.'],
+  status_led:['Status LED','Electronics','#ffffff',{r:.3},[0,0,10],P,'RGB LED','Lights the status light pipe.'],
+  haptic_motor:['Haptic motor','Electronics','#9aa1a6',{m:.8,r:.35},[0,0,10],P,'Coin vibration motor','Gives the wearer a private nudge before a lockout, instead of a public alarm.'],
+  nfc_coil:['NFC coil','Electronics','#c8743a',{m:.9,r:.3},[0,0,20],P,'Etched copper coil','The kiosk taps the bracelet to close the session at checkout.'],
+  strap_right:['Strap, buckle side','Housing and strap','#2f5f58',{r:.72},[16,0,0],N,'Platinum-cured silicone','Adjustable, comfortable and easy to clean between patrons.'],
+  strap_left:['Strap, adjustment side','Housing and strap','#2f5f58',{r:.72},[-16,0,0],N,'Platinum-cured silicone','Five holes give about 20 mm of adjustment.'],
+  tamper_wire:['Continuity wire','Tamper','#e58a4b',{m:.9,r:.3,glow:.25},[0,0,0],P,'Fine conductor moulded into the strap','Cutting the strap breaks the loop, so a cut counts as tampering just like opening the clasp.'],
+  clasp_housing:['Reusable clasp','Tamper','#2b3236',{r:.4},[0,0,-16],N,'PC/ABS with staff release key slot','Reusable and adjustable. Only the checkout kiosk or staff key opens it without raising an alert.'],
+  clasp_tongue:['Clasp tongue','Tamper','#cfd4d8',{m:1,r:.22},[0,0,-9],N,'Stainless steel','Locks into the clasp and carries the detection magnet.'],
+  clasp_magnet:['Clasp magnet','Tamper','#9da5aa',{m:1,r:.3},[0,0,-9],N,'Small neodymium magnet','Moves away from the Hall sensor the moment the clasp opens.'],
+  hall_sensor:['Hall-effect clasp sensor','Tamper','#141618',{r:.3},[0,0,-16],N,'Hall-effect sensor','Records every opening and re-attachment: the bracelet-break feature.'],
+  dock:['Charging dock','Charging','#e6ebe9',{r:.6},[0,0,0],N,'Matte polycarbonate','Holds the pod (strap on) and charges it between sessions.'],
+  dock_pins:['Dock pogo pins','Charging','#d8b766',{m:1,r:.25},[0,0,0],N,'Spring-loaded pins','Meet the sealed contacts on the pod underside.'],
+  wrist:['Wrist','','#c79a80',{r:.8,op:.2},[0,0,0],'','','']
+};
+const GROUPS = ['Alcohol check','Wear check','Tamper','Housing and strap','Electronics','Charging'];
+const XRAY = new Set(['top_shell','bottom_shell','strap_right','strap_left','clasp_housing','gasket','sampling_chamber','dock']);
+const STATUS = {monitoring:['Monitoring','#46d1b0'],locked:['Locked','#ff5a47'],tamper:['Tamper','#ff5a47']};
+const VIEWS = {Wrist:[[112,-142,92],[0,0,2]],Underside:[[38,-70,-95],[0,0,22]],Pod:[[60,-70,80],[0,0,28]],Clasp:[[55,-100,-80],[0,0,-22]],Dock:[[150,-90,70],[95,0,-14]]};
+
+// stage
+const stage = $('stage'), renderer = new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(renderer),.04).texture;
+const cam = new THREE.PerspectiveCamera(32,1,1,2000); cam.up.set(0,0,1);
+const ctl = new OrbitControls(cam, renderer.domElement); ctl.enableDamping = true; ctl.minDistance = 40; ctl.maxDistance = 600;
+const key = new THREE.DirectionalLight('#ffffff',1.6); key.position.set(80,-60,140); scene.add(key);
+scene.add(new THREE.HemisphereLight('#cfe9e4','#0b1416',.5));
+const glow = new THREE.PointLight('#46d1b0',0,60,2); glow.position.set(0,10,42); scene.add(glow);
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(55,64), new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.28}));
+shadow.position.z = -46; scene.add(shadow);
+
+const nodes = {}; let sel = null, status = 'monitoring', anim = null;
+function size(){ const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w,h,false); cam.aspect = w/h; cam.updateProjectionMatrix(); }
+const ro = new ResizeObserver(size); ro.observe(stage);
+
+function setView(name, instant){
+  const [p,t] = VIEWS[name], from = [cam.position.clone(), ctl.target.clone()], to = [new THREE.Vector3(...p), new THREE.Vector3(...t)];
+  if(name==='Underside' && nodes.wrist && wristOn) toggleWrist();
+  if(name==='Dock' && !dockOn) toggleDock();
+  if(instant || matchMedia('(prefers-reduced-motion:reduce)').matches){ cam.position.copy(to[0]); ctl.target.copy(to[1]); return; }
+  anim = {t0:performance.now(), from, to};
+  document.querySelectorAll('#views .btn').forEach(b => b.classList.toggle('on', b.dataset.v===name));
+}
+$('views').innerHTML = Object.keys(VIEWS).map(v => `<button class="btn" data-v="${v}">${v}</button>`).join('');
+$('views').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if(b) setView(b.dataset.v); });
+
+const onModel = g => {
+  g.scene.traverse(o => { if(!o.isMesh) return; const name = o.name in PARTS ? o.name : o.parent?.name; const d = PARTS[name]; if(!d) return;
+    const s = d[3], mat = new THREE.MeshPhysicalMaterial({color:d[2], metalness:s.m||0, roughness:s.r??.5, clearcoat:s.m?0:.25, clearcoatRoughness:.4});
+    if(s.op){ mat.transparent = true; mat.opacity = s.op; mat.depthWrite = false; }
+    if(s.glow){ mat.emissive = new THREE.Color(d[2]); mat.emissiveIntensity = s.glow; }
+    o.geometry.computeVertexNormals(); o.material = mat; o.userData.part = name;
+    nodes[name] = {mesh:o, base:o.position.clone(), mat, op:s.op||1};
+  });
+  scene.add(g.scene); $('load').remove();
+  nodes.dock.mesh.visible = nodes.dock_pins.mesh.visible = false;
+  setView('Wrist', true); select('fuel_cell'); applyStatus();
+};
+(async () => {
+  try {
+    const r = await fetch('bracelet.json'); const reader = r.body.getReader(), chunks = []; let got = 0;
+    for(;;){ const {done, value} = await reader.read(); if(done) break; chunks.push(value); got += value.length; $('load').textContent = `Loading model… ${(got/1048576).toFixed(1)} MB`; }
+    const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+    const bin = Uint8Array.from(atob(JSON.parse(text).glb), c => c.charCodeAt(0));
+    new GLTFLoader().parse(bin.buffer, '', onModel, () => { $('load').textContent = 'The 3D model could not load.'; });
+  } catch(e) { $('load').textContent = 'The 3D model could not load.'; }
+})();
+
+// explode
+$('explode').addEventListener('input', e => { const k = +e.target.value;
+  for(const [n,v] of Object.entries(nodes)){ const o = PARTS[n][4]; v.mesh.position.set(v.base.x+o[0]*k, v.base.y+o[1]*k, v.base.z+o[2]*k); } });
+
+// x-ray, wrist, dock
+let xray = false, wristOn = true, dockOn = false;
+function press(b,on){ b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }
+$('xray').onclick = () => { xray = !xray; press($('xray'),xray);
+  for(const n of XRAY){ const v = nodes[n]; if(!v) continue; v.mat.transparent = xray || v.op<1; v.mat.opacity = xray ? .16 : v.op; v.mat.depthWrite = !v.mat.transparent; v.mat.needsUpdate = true; } };
+function toggleWrist(){ wristOn = !wristOn; press($('wrist'),wristOn); nodes.wrist.mesh.visible = wristOn; }
+function toggleDock(){ dockOn = !dockOn; press($('dockBtn'),dockOn); nodes.dock.mesh.visible = nodes.dock_pins.mesh.visible = dockOn; }
+$('wrist').onclick = toggleWrist; $('dockBtn').onclick = () => { toggleDock(); if(dockOn) setView('Dock'); };
+
+// status light
+$('status').innerHTML = Object.entries(STATUS).map(([k,[l]]) => `<button class="btn ${k==='monitoring'?'on':''}" data-s="${k}">${l}</button>`).join('');
+$('status').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if(!b) return; status = b.dataset.s;
+  document.querySelectorAll('#status .btn').forEach(x => x.classList.toggle('on', x===b)); applyStatus(); });
+function applyStatus(){ const c = new THREE.Color(STATUS[status][1]); const v = nodes.light_pipe; if(!v) return; v.mat.color.copy(c); v.mat.emissive.copy(c); glow.color.copy(c); }
+
+// selection
+function select(name){ sel = name; const d = PARTS[name];
+  for(const [n,v] of Object.entries(nodes)) if(n!=='light_pipe' && n!=='tamper_wire'){ v.mat.emissive = new THREE.Color(n===name ? '#46d1b0' : '#000'); v.mat.emissiveIntensity = n===name ? .35 : 0; }
+  $('info').innerHTML = `<span class="src ${d[5]===N?'n':'p'}">${d[5]}</span><h2>${d[0]}</h2><p class="mut" style="margin:0">${d[7]}</p>
+    <dl><dt>Material</dt><dd>${d[6]}</dd><dt>Group</dt><dd>${d[1]}</dd></dl>`;
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('sel', c.dataset.p===name));
+  if(['dock','dock_pins'].includes(name) && !dockOn) toggleDock();
+}
+$('groups').innerHTML = GROUPS.map(g => `<div class="grp"><h3>${g}</h3><div class="chips">${Object.entries(PARTS).filter(([,d]) => d[1]===g)
+  .map(([n,d]) => `<button class="chip" data-p="${n}"><i style="background:${d[2]}"></i>${d[0].replace(/ \(.*\)/,'')}</button>`).join('')}</div></div>`).join('');
+$('groups').addEventListener('click', e => { const c = e.target.closest('[data-p]'); if(c) select(c.dataset.p); });
+
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
+renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => { if(!down || Math.hypot(e.clientX-down[0],e.clientY-down[1]) > 5) return;
+  const r = renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(ptr,cam); const hits = ray.intersectObjects(Object.values(nodes).filter(v => v.mesh.visible).map(v => v.mesh));
+  const hit = hits.find(h => h.object.userData.part!=='wrist' && !(xray && XRAY.has(h.object.userData.part))) || hits.find(h => h.object.userData.part!=='wrist');
+  if(hit) select(hit.object.userData.part); });
+
+// bill of materials
+const BOM = [['Ethanol sensor','Specialist transdermal fuel-cell module or partner','Alcohol vapour through the skin'],['Humidity','Sensirion SHT40','Moisture in the sampling chamber'],
+  ['Skin temperature','TI TMP117','Second sign of wear'],['Skin contact','Capacitive electrodes (or IR proximity)','Underside against skin'],['Clasp','Hall-effect sensor + magnet','Logs removal and re-attachment'],
+  ['Pulse (optional)','Optical pulse sensor','Later, if it improves wear detection'],['Radio','BLE system-on-chip','Readings to venue console'],['Charging','Sealed pads + pogo-pin dock','No exposed USB port']];
+$('bom').innerHTML = BOM.map(r => `<tr><td data-l="Part"><b>${r[0]}</b></td><td data-l="Candidate">${r[1]}</td><td data-l="Job" class="mut">${r[2]}</td></tr>`).join('');
+
+// loop
+const ease = t => 1 - (1-t)**3;
+renderer.setAnimationLoop(now => {
+  if(anim){ const k = Math.min(1,(now-anim.t0)/700), e = ease(k); cam.position.lerpVectors(anim.from[0],anim.to[0],e); ctl.target.lerpVectors(anim.from[1],anim.to[1],e); if(k===1) anim = null; }
+  const v = nodes.light_pipe; if(v){ const on = status!=='tamper' || Math.floor(now/400)%2===0; v.mat.emissiveIntensity = on ? 1.6 : .05; glow.intensity = on ? 900 : 0; }
+  ctl.update(); renderer.render(scene,cam);
+});
+</script>
+</body>
+</html>
