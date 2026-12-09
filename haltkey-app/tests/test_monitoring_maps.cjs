@@ -19,7 +19,7 @@ const document={body:{dataset:{audience:'security'}},activeElement:null,getEleme
 let source=fs.readFileSync(path.join(root,'app.js'),'utf8');
 source=source.replace('refresh(); setInterval(() => { if (!busy) refresh(); }, 500);','globalThis.test={act,render,renderPatronMaps,mapNodes,selectView,state(s){S=s},location:patronLocation,maps:venueMaps};');
 let requests=0;
-const context={document,ResizeObserver:class{observe(){}},fetch:()=>{requests++;return new Promise(()=>{})}};context.window=context;vm.createContext(context);
+const context={document,ResizeObserver:class{observe(){}},fetch:()=>{requests++;return new Promise(()=>{})},location:{hash:'',pathname:'/'},history:{replaceState(){}}};context.window=context;vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root,'tracking.js'),'utf8')+'\n'+source,context);
 const makeGuest=id=>({id,name:'Patron '+id,plate:'PLATE '+id,status:'monitoring',bracelet:'on',skin_contact:true,sensor_sensed:true,sweat_detected:true,reading_paused:false,reading:0,slope:0,check_in:0,drinks_served:0,kiosk:{returned:false}});
 const state={guests:[1,2,3,4,5].map(makeGuest),t:70,start_minute:1200,speed:60,limit:.08,predictive:true,drinks:{},events:[],kpis:{}};

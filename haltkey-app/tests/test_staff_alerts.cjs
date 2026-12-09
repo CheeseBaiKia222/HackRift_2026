@@ -18,6 +18,8 @@ const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 assert.ok(app.includes(start));
 const requests = [];
 const context = {document, ResizeObserver: class { observe() {} }, fetch: (url, options = {}) => { requests.push([url, options.body]); return new Promise(() => {}) }};
+context.location = {hash: '', pathname: '/'};
+context.history = {replaceState() {}};
 context.window = context;
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root, 'tracking.js'), 'utf8') + '\n' +
@@ -80,3 +82,41 @@ console.log('PASS: a demo reset clears pop-ups, new ones still appear, and the A
 act('ack', '2');
 assert.deepEqual(requests.at(-1), ['/api/alerts/2/ack', '{"staff_id":"manager"}']);
 console.log('PASS: I’m on it sends the chosen staff member.');
+
+// Security links must select their destination before the first state response arrives.
+for (const [hash, destination] of [
+  ['#security', 'operations'],
+  ['#security-operations', 'operations'],
+  ['#security-alerts', 'alerts'],
+  ['#security-patrons', 'patrons'],
+  ['#security-monitoring', 'monitoring'],
+  ['#security-report', 'report'],
+  ['#security-cctv', 'cctv'],
+  ['', null],
+  ['#security-unknown', null],
+]) {
+  const linkEls = Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m => [m[1], new Element(m[1])]));
+  const linkTabs = [...html.matchAll(/class="view-tab" id="([^"]+)"/g)].map(m => linkEls[m[1]]);
+  for (const tab of linkTabs) {
+    tab.attrs['aria-controls'] = tab.id.replace('tab-', 'view-');
+    tab.attrs['aria-selected'] = String(tab.id === 'tab-operations');
+    linkEls[tab.attrs['aria-controls']].hidden = tab.id !== 'tab-operations';
+  }
+  const linkDocument = {...document, body: {dataset: {audience: 'guest'}},
+    getElementById: id => linkEls[id], querySelectorAll: selector => selector === '.view-tab' ? linkTabs : []};
+  const replacements = [];
+  const linkContext = {document: linkDocument, ResizeObserver: context.ResizeObserver,
+    fetch: () => new Promise(() => {}), location: {hash, pathname: '/'},
+    history: {replaceState(...args) { replacements.push(args); }}};
+  linkContext.window = linkContext;
+  vm.createContext(linkContext);
+  vm.runInContext(fs.readFileSync(path.join(root, 'tracking.js'), 'utf8') + '\n' + app.replace(start, ''), linkContext);
+  assert.equal(linkDocument.body.dataset.audience, destination ? 'security' : 'guest', hash);
+  for (const tab of linkTabs) {
+    const selected = tab.id === 'tab-' + (destination || 'operations');
+    assert.equal(tab.attrs['aria-selected'], String(selected), hash + ': ' + tab.id);
+    assert.equal(linkEls[tab.attrs['aria-controls']].hidden, !selected, hash + ': panel visibility');
+  }
+  assert.deepEqual(replacements, destination ? [[null, '', '/']] : [], hash + ': address cleanup');
+}
+console.log('PASS: all Security links open the requested tab; ordinary and unsupported hashes retain the guest view.');

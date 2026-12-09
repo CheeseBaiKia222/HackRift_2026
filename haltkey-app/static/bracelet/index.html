@@ -4,138 +4,146 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Haltkey bracelet 3D</title>
+<meta name="theme-color" content="#070b12">
+<link rel="stylesheet" href="../styles.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: product engineering review: precise, calm, honest about what is proposed.
-   IDEA: an industrial designer's turntable: the bracelet on a lit stage, pulled apart on demand.
-   PICTURE: the live 3D model on a wrist, with exploded and x-ray views.
-   COLOUR and TYPE: Haltkey petrol ground, teal for wear checks, coral for alerts; Archivo + Inter.
-   LAYOUT: title, then stage | part inspector, then dimensions, bill of materials and limits. */
-:root{color-scheme:dark;--bg:#0f1a1c;--pan:#172427;--pan2:#1e2f33;--line:#2a3f44;--ink:#eef4f2;--mut:#9bb0ad;--teal:#46d1b0;--coral:#ff5a47;--yel:#e9c64a}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Archivo,Inter,sans-serif;margin:0;line-height:1.08;text-wrap:balance}
-.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
-.mut{color:var(--mut)}.small{font-size:13px}
-button{font:inherit;color:inherit}
-.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);cursor:pointer;white-space:nowrap;font-size:15px}
-.btn:hover{border-color:var(--mut)}.btn:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
-.btn.on{background:var(--teal);color:#062019;border-color:var(--teal);font-weight:600}
-.scroll{overflow-x:auto}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Bracelet 3D: shares the venue app's stylesheet (colours, type, buttons, panels, header and tabs).
+   Only the 3D stage, part inspector and spec cards are styled here. */
+a.btn, a.view-tab { color: inherit; text-decoration: none; }
+a.btn { display: inline-flex; align-items: center; }
+a.view-tab { color: var(--mut); }
+a.view-tab:hover { color: var(--ink); }
+.audience-switch .btn[aria-current=page] { background: var(--pan2); color: var(--teal); border-color: var(--line); }
+.view-link[aria-current=page] { color: var(--teal); border-bottom-color: var(--teal); }
+.bx-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.bx-grid > section { position: sticky; top: 16px; }   /* model stays in view beside the long parts list */
+.stage { position: relative; height: min(68vh, 640px); min-height: 420px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line);
+  background: radial-gradient(120% 90% at 50% 30%, #1c2a3d 0%, #0e1520 55%, #070b12 100%); }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.load { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); font-size: 14px; pointer-events: none; }
+.views { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.views .btn:not(.on) { background: rgb(14 21 32 / 85%); }
+.hint { position: absolute; bottom: 14px; right: 16px; font-size: 12px; color: var(--mut); pointer-events: none; }
+.bx-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-top: 16px; padding: 12px; }
+.bx-bar input[type=range] { width: 120px; min-height: 0; padding: 0; accent-color: var(--teal); }
+.bx-bar .seg { margin-left: 4px; }
+.insp { display: grid; gap: 24px; }
+.insp h2 { margin: 12px 0 4px; }
+.insp dl { margin: 16px 0 0; display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 6px 10px; font-size: 14px; }
+.insp dt { color: var(--mut); }
+.insp dd { margin: 0; }
+.groups { display: grid; gap: 16px; }
+.grp h3 { font-family: Inter, sans-serif; font-size: 12px; font-weight: 500; color: var(--mut); margin-bottom: 8px; }
+.parts { display: flex; flex-wrap: wrap; gap: 6px; }
+.part { min-height: 36px; padding: 5px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--pan2); font-size: 13px; display: inline-flex; align-items: center; gap: 7px; transition: border-color .18s; }
+.part:hover { border-color: var(--mut); }
+.part i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.part.sel { border-color: var(--teal); background: var(--clear-bg); }
+.specs-band { background: #0a101a; border-top: 1px solid var(--line); }
+.specs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 32px; }
+.dims { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.dims .panel, .lim .panel { padding: 16px; }
+.dims b { display: block; font-family: Archivo, sans-serif; font-size: 24px; font-weight: 700; line-height: 1.2; }
+.bom { margin-top: 16px; }
+.bom td { white-space: normal; vertical-align: top; }
+.lim-heading { margin-top: 40px; }
+.lim { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; font-size: 14px; }
+.lim b { display: block; margin-bottom: 4px; }
+.bx-note { margin-top: 24px; }
+@media (max-width: 1000px) { .bx-grid { grid-template-columns: minmax(0, 1fr); } .bx-grid > section { position: static; } }
+@media (max-width: 900px) { .specs { grid-template-columns: minmax(0, 1fr); } .lim { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .hint { display: none; } .stage { height: 62vh; } .lim { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#bracelet">Skip to the 3D model</a>
 
-<style>
-.hd{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
-.hd h1{font-size:clamp(32px,4.4vw,50px);letter-spacing:-.015em}
-.hd p{margin:10px 0 0;max-width:62ch;color:var(--mut)}
-.tags{display:flex;gap:8px;flex-wrap:wrap}
-.back{display:inline-flex;align-items:center;min-height:44px;color:var(--teal);text-decoration:none;font-weight:600;font-size:15px;margin-bottom:6px}.back:hover{text-decoration:underline}
-.tag{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
-</style>
-<header class="band" style="padding-bottom:12px"><div class="wrap hd">
-  <div><a href="/" class="back">← Back to venue app</a><h1>The Haltkey bracelet, in 3D</h1>
-  <p>A reusable sensor pod on a platinum-cured silicone strap. Wear detection and alcohol detection are separate checks, so a sober reading of zero is never mistaken for an empty wrist.</p></div>
-  <div class="tags"><span class="tag">Concept model · mm</span><span class="tag">Pod 40 × 32 × 13</span><span class="tag">Strap 24 wide</span></div>
-</div></header>
+<header class="band top">
+  <div class="wrap">
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="var(--teal)" stroke-width="4"/><rect x="11" y="17" width="18" height="6" rx="3" fill="var(--coral)"/></svg>
+      <div><h1>Haltkey</h1><div class="small mut">Quayside Social · Venue operations</div></div>
+    </div>
+    <nav class="audience-switch" aria-label="Presentation view">
+      <a class="btn" href="/">Guest app</a>
+      <a class="btn" href="/#security" aria-current="page">Security view</a>
+    </nav>
+    <div class="header-end">
+      <span class="demo-badge">Concept model, not final hardware</span>
+    </div>
+  </div>
+</header>
 
-<style>
-.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
-.stage{position:relative;height:min(72vh,680px);min-height:420px;border-radius:22px;overflow:hidden;border:1px solid var(--line);
-  background:radial-gradient(120% 90% at 50% 30%,#21363a 0%,#132124 55%,#0b1416 100%)}
-.stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:15px;pointer-events:none}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:8px}
-.bar label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);padding:0 6px}
-.bar input[type=range]{width:120px;accent-color:var(--teal)}
-.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg .btn{border:0;border-radius:0}
-.views{position:absolute;top:12px;left:12px;display:flex;flex-wrap:wrap;gap:6px}
-.views .btn{min-height:38px;padding:6px 12px;font-size:14px;background:rgb(11 20 22/.8)}.views .btn.on{background:var(--teal);color:#062019}
-.hint{position:absolute;top:16px;right:16px;font-size:13px;color:var(--mut)}
-@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.hint{display:none}.stage{height:62vh}}
-</style>
-<main class="band" style="padding-top:12px"><div class="wrap main">
+<nav class="view-nav" aria-label="Venue sections">
+  <div class="wrap view-tabs">
+    <a class="view-tab" href="/#security-operations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Operations</a>
+    <a class="view-tab" href="/#security-alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg>Alerts</a>
+    <a class="view-tab" href="/#security-patrons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Patron list</a>
+    <a class="view-tab" href="/#security-monitoring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="5" r="3"/><path d="M12 10v6m-7-3 7-3 7 3m-7 3-4 6m4-6 4 6" stroke-linecap="round" stroke-linejoin="round"/></svg>Monitoring</a>
+    <a class="view-tab" href="/#security-report"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10m7 10V4m7 16v-7"/></svg>Night report</a>
+    <a class="view-tab" href="/#security-cctv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>CCTV</a>
+    <a class="view-link" href="/bracelet/" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>Bracelet 3D</a>
+  </div>
+</nav>
+
+<main class="band" id="bracelet" tabindex="-1"><div class="wrap">
+  <div class="cctv-heading">
+    <div><h2>Bracelet 3D</h2><p>A reusable sensor pod on a platinum-cured silicone strap. Wear detection and alcohol detection are separate checks, so a sober reading of zero is never mistaken for an empty wrist.</p></div>
+    <span class="camera-status">Concept model · pod 40 × 32 × 13 mm · strap 24 mm</span>
+  </div>
+
+  <div class="bx-grid">
   <section aria-label="3D model">
     <div class="stage" id="stage">
       <div class="load" id="load">Loading model…</div>
       <div class="views" id="views"></div>
       <div class="hint">Drag to orbit · scroll to zoom · click a part</div>
     </div>
-      <div class="bar">
-        <label>Explode <input type="range" id="explode" min="0" max="1" step="0.01" value="0"></label>
-        <button class="btn" id="xray" aria-pressed="false">X-ray</button>
-        <button class="btn on" id="wrist" aria-pressed="true">Wrist</button>
-        <button class="btn" id="dockBtn" aria-pressed="false">Charging dock</button>
-        <span class="small mut" style="padding-left:6px">Status light</span>
-        <div class="seg" id="status"></div>
-      </div>
+    <div class="panel bx-bar">
+      <label class="inl">Explode <input type="range" id="explode" min="0" max="1" step="0.01" value="0"></label>
+      <button class="btn" id="xray" aria-pressed="false">X-ray</button>
+      <button class="btn on" id="wrist" aria-pressed="true">Wrist</button>
+      <button class="btn" id="dockBtn" aria-pressed="false">Charging dock</button>
+      <span class="small mut">Status light</span>
+      <div class="seg" id="status" role="group" aria-label="Status light"></div>
+    </div>
   </section>
 
-<style>
-.insp{display:grid;gap:16px}
-.card{background:var(--pan);border:1px solid var(--line);border-radius:18px;padding:18px}
-.card h2{font-size:24px;margin:4px 0 8px}
-.src{display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px}
-.src.n{background:#14453c;color:var(--teal)}.src.p{background:#463d16;color:var(--yel)}
-dl{margin:10px 0 0;display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:6px 10px;font-size:15px}
-dt{color:var(--mut)}dd{margin:0}
-.groups{display:grid;gap:12px}
-.grp h3{font-size:14px;color:var(--mut);font-family:Inter;font-weight:600;margin-bottom:6px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{min-height:36px;padding:5px 11px;border-radius:99px;border:1px solid var(--line);background:var(--pan2);font-size:14px;cursor:pointer;display:flex;align-items:center;gap:7px}
-.chip i{width:9px;height:9px;border-radius:50%;flex:none}
-.chip.sel{border-color:var(--teal);background:#183f3a}
-</style>
   <aside class="insp" aria-label="Part inspector">
-    <div class="card" id="info" aria-live="polite"></div>
-    <div class="card groups" id="groups"></div>
+    <div class="panel" id="info" aria-live="polite"></div>
+    <div class="panel groups" id="groups"></div>
   </aside>
+  </div>
 </div></main>
 
-<style>
-.specs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:28px}
-.dims{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
-.dim{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:14px}
-.dim b{display:block;font-family:Archivo;font-size:26px;line-height:1.1;white-space:nowrap}
-table{width:100%;border-collapse:collapse;font-size:15px;margin-top:14px}
-th{text-align:left;font-weight:500;color:var(--mut);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line)}
-td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
-.lim{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
-.lim div{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:15px}
-.lim b{display:block;margin-bottom:4px}
-@media(max-width:900px){.specs{grid-template-columns:minmax(0,1fr)}.lim{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.lim{grid-template-columns:minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}}
-</style>
-<section class="band" style="background:#0b1416;border-top:1px solid var(--line)"><div class="wrap">
+<section class="band specs-band"><div class="wrap">
   <div class="specs">
     <div>
-      <h2 style="font-size:28px">Key dimensions</h2>
+      <h2>Key dimensions</h2>
       <div class="dims">
-        <div class="dim"><span class="small mut">Pod footprint</span><b>40 × 32 mm</b></div>
-        <div class="dim"><span class="small mut">Pod height</span><b>13 mm</b><span class="small mut">+1.5 mm gasket</span></div>
-        <div class="dim"><span class="small mut">Strap</span><b>24 × 2.6 mm</b><span class="small mut">5 adjustment holes</span></div>
-        <div class="dim"><span class="small mut">Fits wrist</span><b>≈ 60 × 44 mm</b><span class="small mut">modelled average</span></div>
-        <div class="dim"><span class="small mut">Sampling port</span><b>Ø 9 mm</b><span class="small mut">membrane-sealed</span></div>
-        <div class="dim"><span class="small mut">Clasp</span><b>Hall + magnet</b><span class="small mut">logs every opening</span></div>
+        <div class="panel"><span class="small mut">Pod footprint</span><b>40 × 32 mm</b></div>
+        <div class="panel"><span class="small mut">Pod height</span><b>13 mm</b><span class="small mut">+1.5 mm gasket</span></div>
+        <div class="panel"><span class="small mut">Strap</span><b>24 × 2.6 mm</b><span class="small mut">5 adjustment holes</span></div>
+        <div class="panel"><span class="small mut">Fits wrist</span><b>≈ 60 × 44 mm</b><span class="small mut">modelled average</span></div>
+        <div class="panel"><span class="small mut">Sampling port</span><b>Ø 9 mm</b><span class="small mut">membrane-sealed</span></div>
+        <div class="panel"><span class="small mut">Clasp</span><b>Hall + magnet</b><span class="small mut">logs every opening</span></div>
       </div>
     </div>
     <div>
-      <h2 style="font-size:28px">Sensors and parts</h2>
-      <div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Candidate</th><th>Job</th></tr></thead><tbody id="bom"></tbody></table></div>
+      <h2>Sensors and parts</h2>
+      <div class="scroll bom"><table class="stack"><thead><tr><th>Part</th><th>Candidate</th><th>Job</th></tr></thead><tbody id="bom"></tbody></table></div>
     </div>
   </div>
-  <h2 style="font-size:28px;margin-top:36px">What the bracelet can honestly claim</h2>
+  <h2 class="lim-heading">What the bracelet can honestly claim</h2>
   <div class="lim">
-    <div><b>Has the person been drinking?</b><span class="mut">Detects drinking episodes, with some missed events and false alerts.</span></div>
-    <div><b>Is their level rising or falling?</b><span class="mut">Tracks the trend, with a delay of roughly 30–45 minutes.</span></div>
-    <div><b>What is their BAC now?</b><span class="mut">Estimates it; accuracy depends on the sensor and model. The kiosk breath test is the gate.</span></div>
-    <div><b>How many drinks exactly?</b><span class="mut">Only roughly. One 84-person study had a 2.8-drink average error, so no exact counts.</span></div>
+    <div class="panel"><b>Has the person been drinking?</b><span class="mut">Detects drinking episodes, with some missed events and false alerts.</span></div>
+    <div class="panel"><b>Is their level rising or falling?</b><span class="mut">Tracks the trend, with a delay of roughly 30–45 minutes.</span></div>
+    <div class="panel"><b>What is their BAC now?</b><span class="mut">Estimates it; accuracy depends on the sensor and model. The kiosk breath test is the gate.</span></div>
+    <div class="panel"><b>How many drinks exactly?</b><span class="mut">Only roughly. One 84-person study had a 2.8-drink average error, so no exact counts.</span></div>
   </div>
-  <p class="small mut" style="margin-top:24px">Concept geometry for a hackathon prototype. Sensor modules, battery and clasp hardware are placeholders sized from typical parts, to be replaced with supplier dimensions.</p>
+  <p class="small mut bx-note">Concept geometry for a hackathon prototype. Sensor modules, battery and clasp hardware are placeholders sized from typical parts, to be replaced with supplier dimensions.</p>
 </div></section>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -205,11 +213,11 @@ function setView(name, instant){
   const [p,t] = VIEWS[name], from = [cam.position.clone(), ctl.target.clone()], to = [new THREE.Vector3(...p), new THREE.Vector3(...t)];
   if(name==='Underside' && nodes.wrist && wristOn) toggleWrist();
   if(name==='Dock' && !dockOn) toggleDock();
+  document.querySelectorAll('#views .btn').forEach(b => press(b, b.dataset.v===name));
   if(instant || matchMedia('(prefers-reduced-motion:reduce)').matches){ cam.position.copy(to[0]); ctl.target.copy(to[1]); return; }
   anim = {t0:performance.now(), from, to};
-  document.querySelectorAll('#views .btn').forEach(b => b.classList.toggle('on', b.dataset.v===name));
 }
-$('views').innerHTML = Object.keys(VIEWS).map(v => `<button class="btn" data-v="${v}">${v}</button>`).join('');
+$('views').innerHTML = Object.keys(VIEWS).map(v => `<button class="btn" data-v="${v}" aria-pressed="false">${v}</button>`).join('');
 $('views').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if(b) setView(b.dataset.v); });
 
 const onModel = g => {
@@ -248,21 +256,21 @@ function toggleDock(){ dockOn = !dockOn; press($('dockBtn'),dockOn); nodes.dock.
 $('wrist').onclick = toggleWrist; $('dockBtn').onclick = () => { toggleDock(); if(dockOn) setView('Dock'); };
 
 // status light
-$('status').innerHTML = Object.entries(STATUS).map(([k,[l]]) => `<button class="btn ${k==='monitoring'?'on':''}" data-s="${k}">${l}</button>`).join('');
+$('status').innerHTML = Object.entries(STATUS).map(([k,[l]]) => `<button class="btn ${k==='monitoring'?'on':''}" data-s="${k}" aria-pressed="${k==='monitoring'}">${l}</button>`).join('');
 $('status').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if(!b) return; status = b.dataset.s;
-  document.querySelectorAll('#status .btn').forEach(x => x.classList.toggle('on', x===b)); applyStatus(); });
+  document.querySelectorAll('#status .btn').forEach(x => press(x, x===b)); applyStatus(); });
 function applyStatus(){ const c = new THREE.Color(STATUS[status][1]); const v = nodes.light_pipe; if(!v) return; v.mat.color.copy(c); v.mat.emissive.copy(c); glow.color.copy(c); }
 
 // selection
 function select(name){ sel = name; const d = PARTS[name];
-  for(const [n,v] of Object.entries(nodes)) if(n!=='light_pipe' && n!=='tamper_wire'){ v.mat.emissive = new THREE.Color(n===name ? '#46d1b0' : '#000'); v.mat.emissiveIntensity = n===name ? .35 : 0; }
-  $('info').innerHTML = `<span class="src ${d[5]===N?'n':'p'}">${d[5]}</span><h2>${d[0]}</h2><p class="mut" style="margin:0">${d[7]}</p>
+  for(const [n,v] of Object.entries(nodes)) if(n!=='light_pipe' && n!=='tamper_wire'){ v.mat.emissive = new THREE.Color(n===name ? '#16b364' : '#000'); v.mat.emissiveIntensity = n===name ? .35 : 0; }
+  $('info').innerHTML = `<span class="chip ${d[5]===N?'ok':'warn'}">${d[5]}</span><h2>${d[0]}</h2><p class="mut">${d[7]}</p>
     <dl><dt>Material</dt><dd>${d[6]}</dd><dt>Group</dt><dd>${d[1]}</dd></dl>`;
-  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('sel', c.dataset.p===name));
+  document.querySelectorAll('.part').forEach(c => { c.classList.toggle('sel', c.dataset.p===name); c.setAttribute('aria-pressed', c.dataset.p===name); });
   if(['dock','dock_pins'].includes(name) && !dockOn) toggleDock();
 }
-$('groups').innerHTML = GROUPS.map(g => `<div class="grp"><h3>${g}</h3><div class="chips">${Object.entries(PARTS).filter(([,d]) => d[1]===g)
-  .map(([n,d]) => `<button class="chip" data-p="${n}"><i style="background:${d[2]}"></i>${d[0].replace(/ \(.*\)/,'')}</button>`).join('')}</div></div>`).join('');
+$('groups').innerHTML = GROUPS.map(g => `<div class="grp"><h3>${g}</h3><div class="parts">${Object.entries(PARTS).filter(([,d]) => d[1]===g)
+  .map(([n,d]) => `<button class="part" data-p="${n}" aria-pressed="false"><i style="background:${d[2]}"></i>${d[0].replace(/ \(.*\)/,'')}</button>`).join('')}</div></div>`).join('');
 $('groups').addEventListener('click', e => { const c = e.target.closest('[data-p]'); if(c) select(c.dataset.p); });
 
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;

@@ -628,5 +628,13 @@ window.haltkey = {
   ackOpenAlerts: async (gid, kind, staff) => { for (const a of S.alerts) if (a.guest_id === gid && a.kind === kind && !a.ack_by && a.closed_at == null) await api(`/alerts/${a.id}/ack`, {staff_id: staff}); },
 };
 
+// Links from the Bracelet 3D page: /#security opens Security view, /#security-alerts its Alerts tab, and so on.
+const deepLink = location.hash.match(/^#security(?:-(operations|alerts|patrons|monitoring|report|cctv))?$/);
+if (deepLink) {
+  selectAudience('security');
+  if (deepLink[1]) selectView($('tab-' + deepLink[1]));
+  history.replaceState(null, '', location.pathname);
+}
+
 refresh(); setInterval(() => { if (!busy) refresh(); }, 500);
 }
