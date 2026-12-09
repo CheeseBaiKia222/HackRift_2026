@@ -158,3 +158,21 @@ state.guests=[];context.test.renderPatronMaps();assert.equal(markers().length,0)
 assert.ok(els.mapTotal.textContent.includes('0 circles'));
 assert.ok(els.mapPatron.innerHTML.includes('No patrons'));
 console.log('PASS: one marker per patron; map counts; check-ins/removals; movement/pause; stable marker nodes; escaped names; Level 2 void avoidance; patron-to-map navigation; empty maps.');
+
+// The previous night’s result must not make the morning test step look complete.
+for(const status of ['ride','overnight']) {
+  state.guests=[makeGuest(1)];state.t=660;state.pickup_from=660;
+  const g=state.guests[0];g.status=status;
+  Object.assign(g.kiosk,{returned:true,breath_pct:0,breath_t:120});
+  context.test.render();
+  assert.ok(els.kiosk.innerHTML.includes('Previous test: 0.000% at 22:00'));
+  assert.ok(els.kiosk.innerHTML.includes('Fresh collection test required'));
+  assert.ok(!els.kiosk.innerHTML.includes('class="step done"><span class="n">2 · Breath test'));
+  Object.assign(g.kiosk,{breath_pct:.12,breath_t:660});context.test.render();
+  assert.ok(!els.kiosk.innerHTML.includes('Previous test:'));
+  assert.ok(els.kiosk.innerHTML.includes('0.120%'));
+  assert.ok(els.simbar.innerHTML.includes('Advance to retest (demo)'));
+  g.kiosk.returned=false;context.test.render();
+  assert.ok(els.kiosk.innerHTML.includes('data-act="morning" disabled'));
+}
+console.log('PASS: previous tests are labelled, a fresh collection test is required, and failed pickup exposes the retest demo control.');

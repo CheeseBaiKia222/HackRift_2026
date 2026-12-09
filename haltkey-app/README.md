@@ -234,6 +234,7 @@ not fire-code capacities. Crowding shows on the CCTV tab only; it does not raise
 | POST | `/api/guests/{id}/nudge/snooze` | — (hides the nudge for 20 min) |
 | POST | `/api/guests/{id}/alternative` | `{"choice": "ride\|driver\|overnight"}` |
 | POST | `/api/guests/{id}/ride/cancel` | — |
+| POST | `/api/demo/morning-retest` | — (reset to a paused failed-pickup scenario at 07:00) |
 | POST | `/api/demo/start` | — (fresh venue + story guest, clock paused; returns `guest_id`) |
 | POST | `/api/demo/advance` | `{"guest_id", "until": "nudge\|locked", "max_minutes": 240}` |
 | POST | `/api/alerts/{id}/ack` | `{"staff_id": "manager\|aisha\|ben\|chloe"}` |
@@ -277,6 +278,16 @@ Run the checks with `pytest -q tests/test_alerts.py` and `node tests/test_staff_
 The Monitoring tab displays Level 1, Level 2 and car park floor plans with named moving patron circles. All circles and per-map counts come from the same guest records as Patron list: each patron appears on exactly one map. Map assignments are deterministic demo assignments, and movement follows predefined routes using the simulation clock. No real location or camera tracking is performed. Pause demo freezes movement and the shared simulation; Resume demo runs at 60×. Patron list location buttons open the corresponding map. New check-ins automatically add a circle.
 
 Run the map checks with `node tests/test_monitoring_maps.cjs`.
+
+## Failed morning pickup demo
+
+In Demo controls, **Failed pickup demo (resets data)** opens a paused 07:00 scenario for
+one made-up guest who drank late. It replaces the current simulation data. The bracelet
+is already returned and the 06:00 test is labelled **Previous test**; it cannot count as
+the collection result. Run **Morning breath test** to show a failure while the car and bay
+remain held. Then click **Advance to retest (demo)** and **Retest** to complete collection.
+The advance button only moves simulation time; a fresh passing test still releases the car.
+The existing scripted demo keeps its successful next-morning pickup sequence.
 
 ## Car park states
 

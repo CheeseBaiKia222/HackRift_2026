@@ -42,6 +42,8 @@ const aiModel = () => S.forecast_model?.kind === 'xgboost';
 const guest = () => S.guests.find(g => g.id === sel) || S.guests[0];
 // Cars held after a ride home or overnight parking can be collected from 07:00 (older servers: never).
 const pickupOpen = () => S.pickup_from != null && S.t >= S.pickup_from;
+const morningFailed = g => ['ride','overnight'].includes(g.status) && pickupOpen() &&
+  g.kiosk.breath_t >= S.pickup_from && g.kiosk.breath_pct >= S.limit;
 function band(v) { const L = lim(); return v == null ? ['No contact','bad'] : v < L * .4 ? ['Clear','ok'] : v < L ? ['Caution','warn'] : ['Over limit','bad']; }
 
 function normalizeGuest(g) {
@@ -95,18 +97,23 @@ function renderSim() {
   const g = guest(), live = !g.kiosk.returned && g.status !== 'released', on = g.skin_contact && !g.kiosk.returned;
   setHTML($('simbar'), `<span class="small mut" style="width:100%">Simulate for ${esc(g.name)}</span>` +
     Object.entries(S.drinks).map(([k, d]) => `<button class="btn" data-act="drink" data-v="${k}" ${live ? '' : 'disabled'}>+ ${esc(d.label)}</button>`).join('') +
-    `<button class="btn hot" data-act="tamper" data-v="remove" ${on ? '' : 'disabled'}>Remove bracelet</button><button class="btn" data-act="wear" ${live && ['monitoring','locked'].includes(g.status) && g.bracelet === 'removed' ? '' : 'disabled'}>Wear again</button><button class="btn hot" data-act="tamper" data-v="break" ${on ? '' : 'disabled'}>Break clasp</button><button class="btn" data-act="signal" data-v="${g.sweat_detected ? 'off' : 'on'}" ${live && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' && g.sensor_controls_available !== false ? '' : 'disabled'} title="${g.sensor_controls_available === false ? 'Restart the server to enable this demo action' : 'Simulated sensor input'}">${g.sweat_detected ? 'Simulate holding bracelet' : 'Wear correctly'}</button>`);
+    `<button class="btn hot" data-act="tamper" data-v="remove" ${on ? '' : 'disabled'}>Remove bracelet</button><button class="btn" data-act="wear" ${live && ['monitoring','locked'].includes(g.status) && g.bracelet === 'removed' ? '' : 'disabled'}>Wear again</button><button class="btn hot" data-act="tamper" data-v="break" ${on ? '' : 'disabled'}>Break clasp</button><button class="btn" data-act="signal" data-v="${g.sweat_detected ? 'off' : 'on'}" ${live && ['monitoring','locked'].includes(g.status) && g.bracelet !== 'broken' && g.sensor_controls_available !== false ? '' : 'disabled'} title="${g.sensor_controls_available === false ? 'Restart the server to enable this demo action' : 'Simulated sensor input'}">${g.sweat_detected ? 'Simulate holding bracelet' : 'Wear correctly'}</button>` +
+    `<button class="btn" data-act="failed-pickup-demo" ${demoGid != null ? 'disabled' : ''} title="Resets demo data to a guest who is still over the limit at 07:00">Failed pickup demo (resets data)</button>` +
+    (morningFailed(g) ? '<button class="btn" data-act="wait-retest">Advance to retest (demo)</button>' : ''));
 }
 
 function renderKiosk() {
   const g = guest(), L = lim(), k = g.kiosk, done = g.status === 'released';
   $('kWho').textContent = `${g.name} · ${g.plate}`;
-  const b = k.breath_pct, pass = b != null && b < L, canBlow = ['monitoring','locked','voided'].includes(g.status);
   const held = ['ride','overnight'].includes(g.status), open = pickupOpen(), collectAt = hm(S.pickup_from ?? 660);
+  const previous = held && k.breath_pct != null && k.breath_t < S.pickup_from;
+  const b = previous ? null : k.breath_pct, pass = b != null && b < L, canBlow = ['monitoring','locked','voided'].includes(g.status);
   const morningFail = held && open && b != null && !pass && k.breath_t >= S.pickup_from;
   const s1 = `<div class="step ${k.returned ? (k.damaged ? 'fail' : 'done') : ''}"><span class="n">1 · Return bracelet</span>
     ${k.returned ? `<b class="${k.damaged ? 'bad' : 'ok'}">${k.damaged ? 'Bracelet clasp damaged' : 'Intact, session closed'}</b>` : `<span class="small mut">Scan the bracelet to close the monitoring session.</span><button class="btn on" data-act="return">Scan bracelet</button>`}</div>`;
   const s2 = `<div class="step ${b == null ? '' : pass ? 'done' : 'fail'}"><span class="n">2 · Breath test</span>
+    ${previous ? `<p class="small mut">Previous test: ${pc(k.breath_pct)} at ${hm(k.breath_t)}.</p>` : ''}
+    ${held && b == null ? '<span class="small warn">Fresh collection test required.</span>' : ''}
     ${b != null ? `<div class="read ${pass ? 'ok' : 'bad'}">${pc(b)}</div><span class="small mut">${k.breath_ug} µg/100ml breath · at ${hm(k.breath_t)}</span>` : ''}
     ${canBlow ? `<button class="btn ${k.returned ? 'on' : ''}" data-act="breath" ${k.returned ? '' : 'disabled'}>${g.status === 'voided' ? 'Staff-witnessed test' : b != null ? 'Retest' : 'Blow now'}</button>` : ''}
     ${held && S.pickup_from != null ? `<button class="btn ${k.returned && open ? 'on' : ''}" data-act="morning" ${k.returned && open ? '' : 'disabled'}>${morningFail ? 'Retest' : 'Morning breath test'}</button>
@@ -326,6 +333,12 @@ async function act(a, v) {
     if (a === 'drvtest') await api(G + '/kiosk/driver-test', {});
     if (a === 'morning') await api(G + '/kiosk/morning', {});
     if (a === 'to-morning') await api('/clock/morning', {});
+    if (a === 'failed-pickup-demo') {
+      const r = await api('/demo/morning-retest', {});
+      sel = r.guest_id; H = null; guestScreens.clear();
+      selectAudience('security');
+    }
+    if (a === 'wait-retest' && morningFailed(g)) await api('/clock/skip', {minutes: Math.min(600, Math.max(30, (g.retest_in_min || 0) + 30))});
     if (a === 'snooze') await api(G + '/nudge/snooze', {});
     if (a === 'ack') await api(`/alerts/${v}/ack`, {staff_id: staffId});
     if (a === 'cancel-ride') { await api(G + '/ride/cancel', {}); guestScreens.delete(g.id); }

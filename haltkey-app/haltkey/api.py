@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .models import Status
-from .seed import build_demo_venue, build_story_venue
+from .seed import build_demo_venue, build_story_venue, build_morning_retest_venue
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 TICK_SECONDS = 0.25
@@ -176,6 +176,16 @@ def demo_start():
     with sim.lock:
         sim.reset()
         sim.venue, g = build_story_venue()
+        sim.speed = 0
+        return {"guest_id": g.id, "t": sim.venue.t}
+
+
+@app.post("/api/demo/morning-retest")
+def demo_morning_retest():
+    """Reset the simulation to a 07:00 pickup that will fail its fresh breath test."""
+    with sim.lock:
+        sim.reset()
+        sim.venue, g = build_morning_retest_venue()
         sim.speed = 0
         return {"guest_id": g.id, "t": sim.venue.t}
 
